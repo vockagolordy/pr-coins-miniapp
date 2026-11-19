@@ -1,0 +1,8 @@
+.idea/
+.venv/
+__pycache__/
+node_modules/
+dist/
+.env
+.uv-cache/
+.pg-probe*/

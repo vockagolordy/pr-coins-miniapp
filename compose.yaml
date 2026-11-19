@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+    environment:
+      POSTGRES_DB: prcoins
+      POSTGRES_USER: probe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a local database password}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - probe-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U probe -d prcoins"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  probe-data:
