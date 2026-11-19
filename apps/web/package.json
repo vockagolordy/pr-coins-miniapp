@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "vite --mode local-test",
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build"
   },

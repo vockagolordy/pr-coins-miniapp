@@ -1,8 +1,18 @@
-.panel {
-  font: 1.1rem/1.5 system-ui, sans-serif;
-  color: #172846;
-  max-width: 36rem;
-  margin: 12vh auto;
-  padding: 1.5rem;
-  border-top: 4px solid #3564ca;
-}
+* { box-sizing: border-box }
+:global(body) { margin: 0; background: #edf1ec; color: #172d2a; font: 1rem/1.5 Inter, "Segoe UI", sans-serif }
+.shell { background: #fafbf7; max-width: 34rem; min-height: 100dvh; margin: auto; display: flex; flex-direction: column }
+.header { display: flex; align-items: center; gap: .65rem; padding: 1rem 1.25rem; border-bottom: 1px solid #ced9d0; font-weight: 750 }
+.coin { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #18463b; color: #f3dd80 }
+.shell main { flex: 1; padding: 1.25rem }
+.connection { display: flex; align-items: center; gap: .55rem; color: #405950; font-size: .9rem }
+.connection i { width: .6rem; height: .6rem; border-radius: 50%; background: #986927 }
+.connection i[data-ready="true"] { background: #33755a }
+.picker { display: grid; gap: .35rem; margin: 1.5rem 0; font-size: .9rem }
+.shell select, .shell button { font: inherit; padding: .65rem; border: 1px solid #899f93; border-radius: .55rem; color: inherit; background: white }
+.shell button { margin-top: .75rem; cursor: pointer }
+.content h1 { margin-bottom: .6rem; font: 600 2.4rem/1.15 Georgia, serif }
+.content p { margin: 0; color: #496157 }
+.shell nav { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: .15rem; background: #fafbf7; border-top: 1px solid #ced9d0; padding: .45rem .35rem max(.45rem, env(safe-area-inset-bottom)) }
+.shell a { flex: 1; min-height: 44px; display: grid; place-items: center; text-decoration: none; color: #21483d; border-radius: .5rem; padding: .3rem; font-size: .88rem }
+.shell a[aria-current] { background: #dce9dd; font-weight: 700 }
+.shell :focus-visible { outline: 3px solid #935612; outline-offset: 2px }
