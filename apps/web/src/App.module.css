@@ -16,3 +16,6 @@
 .shell a { flex: 1; min-height: 44px; display: grid; place-items: center; text-decoration: none; color: #21483d; border-radius: .5rem; padding: .3rem; font-size: .88rem }
 .shell a[aria-current] { background: #dce9dd; font-weight: 700 }
 .shell :focus-visible { outline: 3px solid #935612; outline-offset: 2px }
+.picker input { font: inherit; padding: .75rem; border: 1px solid #899f93; border-radius: .55rem }
+.balance { background: #18463b; color: #fff9dc; border-radius: 1rem; padding: 1.25rem }
+.balance strong { display: block; font: 600 3.2rem/1.2 Georgia, serif }

@@ -2,25 +2,8 @@ import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import styles from './App.module.css'
 
-const roles = { participant: 'Участник', volunteer: 'Волонтёр', organizer: 'Организатор', admin: 'Админ' }
-type Role = keyof typeof roles
-const sections = {
-  wallet: ['Баллы', 'Здесь появятся ваш баланс и история начислений.'],
-  program: ['Программа', 'Здесь появится расписание форума.'],
-  top: ['Топ-10', 'Здесь появятся места и баллы участников.'],
-  help: ['Помощь', 'На мероприятии с вопросами о получении баллов можно обратиться к волонтёру.'],
-  points: ['Пункты', 'Здесь появятся пункты выдачи и QR для показа.'],
-  overview: ['Обзор', 'Здесь будут доступны служебные действия.'],
-  posts: ['Заявки', 'Здесь появятся публикации для проверки.'],
-  ranking: ['Рейтинг', 'Здесь появится полный рейтинг участников.'],
-  operations: ['Операции', 'Здесь появится список операций с баллами.'],
-}
-type Section = keyof typeof sections
-const staff: Section[] = ['overview', 'points', 'posts', 'ranking']
-const menus: Record<Role, Section[]> = {
-  participant: ['wallet', 'program', 'top', 'help'], volunteer: ['points'],
-  organizer: staff, admin: [...staff, 'operations'],
-}
+import { menus, roles, sections, type Role } from './navigation'
+import { RegistrationApp } from './RegistrationApp'
 const local = import.meta.env.DEV && import.meta.env.MODE === 'local-test'
   && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
@@ -122,4 +105,4 @@ function App() {
       aria-current={key === active ? 'page' : undefined}>{sections[key][0]}</a>)}</nav>}
   </div>
 }
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(local && !new URLSearchParams(location.search).has('telegram') ? <App /> : <RegistrationApp />)
