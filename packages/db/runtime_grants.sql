@@ -1,0 +1,13 @@
+\set ON_ERROR_STOP on
+BEGIN;
+GRANT USAGE ON SCHEMA public TO :"runtime_role";
+GRANT SELECT ON event_settings, users, activities, program_items, post_windows, qr_codes,
+    post_requests, point_transactions, audit_log, user_logs, sessions, idempotency_keys, contest_results
+    TO :"runtime_role";
+GRANT INSERT, UPDATE ON users, activities, program_items, qr_codes, post_requests, point_transactions,
+    sessions, post_windows TO :"runtime_role";
+GRANT UPDATE ON event_settings TO :"runtime_role";
+GRANT DELETE ON sessions, post_windows TO :"runtime_role";
+GRANT INSERT ON audit_log, user_logs, idempotency_keys, contest_results TO :"runtime_role";
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO :"runtime_role";
+COMMIT;
