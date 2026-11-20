@@ -3,6 +3,7 @@ import { menus, roles, sections } from './navigation'
 import { api, ApiError, launchData, post, qrEntry, session } from './session'
 import styles from './App.module.css'
 import { Program } from './Program'
+import { StaffAwards, Wallet } from './Awards'
 
 type Session = Awaited<ReturnType<typeof session>>
 const bot = import.meta.env.VITE_BOT_USERNAME
@@ -18,9 +19,6 @@ export function RegistrationApp() {
   const [saving, setSaving] = useState(false)
   const [rescan, setRescan] = useState(false)
   const [hash, setHash] = useState(location.hash.slice(1))
-  const [points, setPoints] = useState<number | null>(null)
-  const [balanceError, setBalanceError] = useState('')
-  const [refresh, setRefresh] = useState(0)
   const reauthenticate = useCallback(() => retry(n => n + 1), [])
   const profile = current?.profile
   const staff = profile?.role === 'admin' || profile?.role === 'organizer'
@@ -86,21 +84,6 @@ export function RegistrationApp() {
     return () => { cancelled = true; clearTimeout(timer) }
   }, [attempt])
 
-  useEffect(() => {
-    if (phase !== 'ready' || active !== 'wallet' || !profile?.registered_at) return
-    let cancelled = false
-    setPoints(null)
-    setBalanceError('')
-    api('/me/balance').then(r => r.json()).then(data => {
-      if (!cancelled) setPoints(data.balance)
-    }).catch(e => {
-      if (cancelled) return
-      if (e instanceof ApiError && e.status === 401) retry(n => n + 1)
-      else setBalanceError('Не удалось загрузить баланс.')
-    })
-    return () => { cancelled = true }
-  }, [active, profile?.id, profile?.registered_at, phase, refresh])
-
   async function register(event: FormEvent) {
     event.preventDefault()
     if (!current || saving || !name.trim()) return
@@ -142,8 +125,8 @@ export function RegistrationApp() {
         {denied && <p role="alert">Этот раздел недоступен.</p>}
         <h1>{qrPoint ? 'Пункт выдачи' : sections[active][0]}</h1>
         {qrPoint ? <p>Переход по QR получен. Выдача баллов будет доступна после подключения пунктов.</p>
-          : active === 'wallet' ? <div className={styles.balance}>{points === null ? balanceError || 'Загружаем баланс…' : <>Ваш баланс <strong>{points}</strong> коинов</>}
-            {balanceError && <button onClick={() => setRefresh(n => n + 1)}>Повторить</button>}</div>
+          : active === 'wallet' ? <Wallet profile={profile} onExpired={reauthenticate} />
+          : active === 'overview' && staff ? <StaffAwards actorId={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
           : active === 'program' || (active === 'points' && staff) ? <Program key={active} view={active} staff={staff} csrf={current.csrf} onExpired={reauthenticate} />
           : <p>{sections[active][1]}</p>}
       </>}

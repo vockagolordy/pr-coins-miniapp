@@ -1,0 +1,180 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { api, ApiError, type Profile } from './session'
+import form from './Program.module.css'
+import styles from './App.module.css'
+
+interface Entry {
+  id: number; amount: number; source: 'manual' | 'qr' | 'post'; status: 'completed' | 'cancelled'
+  activity_name_snapshot: string | null; reason: string | null; cancel_reason: string | null
+  created_at: string; cancelled_at: string | null
+}
+interface Point { id: number; title: string }
+const date = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Moscow' })
+const pageSize = 25
+const titles = { manual: 'Ручное начисление', qr: 'Начисление по QR', post: 'Публикация' }
+
+function message(e: unknown, fallback: string, onExpired: () => void) {
+  if (e instanceof ApiError) {
+    if (e.status === 401) onExpired()
+    return e.message
+  }
+  return fallback
+}
+
+function History({ path, onCancel, onExpired }: {
+  path: string; onCancel?: (entry: Entry) => void; onExpired(): void
+}) {
+  const [rows, setRows] = useState<Entry[]>([])
+  const [before, setBefore] = useState<number | null>(null)
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true); setError('')
+    const query = '?limit=' + pageSize + (before === null ? '' : '&before_id=' + before)
+    api(path + query, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]) })
+      .then(r => r.json()).then((page: Entry[]) => {
+        if (controller.signal.aborted) return
+        setRows(prev => before === null ? page : [...prev, ...page])
+        setMore(page.length === pageSize)
+      }).catch(e => {
+        if (!controller.signal.aborted) setError(message(e, 'Не удалось загрузить историю.', onExpired))
+      }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [path, before, retry, onExpired])
+  return <section className={form.list}><h2>История начислений</h2>
+    {rows.map(row => <article key={row.id}>
+      <small>{date.format(new Date(row.created_at))} МСК · {row.status === 'completed' ? 'Успешно' : 'Аннулировано'}</small>
+      <h3>{row.activity_name_snapshot ?? titles[row.source]}</h3>
+      <strong>{row.status === 'completed' ? '+' : ''}{row.amount} коинов</strong>
+      {row.reason && <p>Причина выдачи · {row.reason}</p>}
+      {row.cancelled_at && <p>Аннулировано {date.format(new Date(row.cancelled_at))} МСК · {row.cancel_reason}</p>}
+      {onCancel && row.status === 'completed' && <button onClick={() => onCancel(row)}>Аннулировать</button>}
+    </article>)}
+    {!rows.length && !loading && !error && <p>Начислений пока нет.</p>}
+    {loading && <p role="status">Загружаем историю…</p>}
+    {error && <div><p role="alert">{error}</p><button onClick={() => setRetry(n => n + 1)}>Повторить</button></div>}
+    {more && !loading && !error && <button onClick={() => setBefore(rows[rows.length - 1].id)}>Показать ещё</button>}
+  </section>
+}
+
+export function Wallet({ profile, onExpired }: { profile: Profile; onExpired(): void }) {
+  const [balance, setBalance] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    let active = true
+    setError('')
+    api('/me/balance').then(r => r.json()).then(data => { if (active) setBalance(data.balance) })
+      .catch(e => { if (active) setError(message(e, 'Не удалось загрузить баланс.', onExpired)) })
+    return () => { active = false }
+  }, [profile.id, retry, onExpired])
+  return <><div className={styles.balance}>Ваш баланс
+    {error ? <div role="alert">{error} <button onClick={() => setRetry(n => n + 1)}>Повторить</button></div>
+      : balance === null ? <p>Загружаем…</p> : <><strong>{balance}</strong> коинов</>}
+    </div><small>ID участника · {profile.id}</small><History path="/me/history" onExpired={onExpired} /></>
+}
+
+function AwardForm({ recipient, entry, actorId, csrf, onSaved, onClose, onExpired }: {
+  recipient: Profile; entry: Entry | null; actorId: number; csrf: string; onSaved(balance: number): void; onClose(): void; onExpired(): void
+}) {
+  const [points, setPoints] = useState<Point[] | null>(null)
+  const [retry, setRetry] = useState(0)
+  const [loadError, setLoadError] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const pendingKey = ['prcoins.award', actorId, recipient.id, entry?.id ?? 'issue'].join('.')
+  useEffect(() => {
+    if (entry) return
+    let active = true
+    setLoadError('')
+    api('/staff/activities').then(r => r.json()).then(data => { if (active) setPoints(data) })
+      .catch(e => { if (active) setLoadError(message(e, 'Не удалось загрузить пункты.', onExpired)) })
+    return () => { active = false }
+  }, [entry, retry, onExpired])
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (saving) return
+    const fields = new FormData(event.currentTarget)
+    const reason = String(fields.get('reason') ?? '').trim()
+    if (!reason) { setError('Введите причину.'); return }
+    const amount = Number(fields.get('amount'))
+    if (!entry && (!Number.isSafeInteger(amount) || amount < 1)) { setError('Введите положительную целую сумму.'); return }
+    const body = JSON.stringify(entry ? { reason } : { reason, user_id: recipient.id, amount,
+      activity_id: fields.get('activity') ? Number(fields.get('activity')) : null })
+    setSaving(true); setError('')
+    try {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body))
+      const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+      const [previous, savedKey] = (sessionStorage.getItem(pendingKey) ?? '').split(':')
+      const key = previous === fingerprint && savedKey ? savedKey : crypto.randomUUID()
+      sessionStorage.setItem(pendingKey, fingerprint + ':' + key)
+      const url = '/staff/transactions' + (entry ? '/' + entry.id + '/cancel' : '')
+      const response = await api(url, { method: 'POST', body, headers: {
+        'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'Idempotency-Key': key,
+      } })
+      const { balance } = await response.json()
+      sessionStorage.removeItem(pendingKey)
+      onSaved(balance)
+    } catch (e) { setError(message(e, 'Подтверждение не получено. Повторите отправку этой формы.', onExpired)) }
+    finally { setSaving(false) }
+  }
+  return <form className={form.editor} onSubmit={submit}>
+    <h2>{entry ? 'Аннулирование начисления' : 'Ручное начисление'}</h2>
+    {entry && <p>{entry.activity_name_snapshot ?? titles[entry.source]} · {entry.amount} коинов · {date.format(new Date(entry.created_at))} МСК</p>}
+    <fieldset disabled={saving}>
+      {!entry && <>
+        <label>Сумма, коинов<input type="number" name="amount" min="1" step="1" max={Number.MAX_SAFE_INTEGER} required /></label>
+        <label>Пункт выдачи<select name="activity" defaultValue="" disabled={!points}>
+          <option value="">Без пункта</option>{points?.map(p => <option key={p.id} value={p.id}>{p.title} · №{p.id}</option>)}
+        </select></label>
+        {loadError && <p role="alert">{loadError} <button type="button" onClick={() => setRetry(n => n + 1)}>Повторить</button></p>}
+        {!points && !loadError && <p role="status">Загружаем пункты…</p>}
+      </>}
+      <label>{entry ? 'Причина аннулирования' : 'Причина выдачи'}<textarea name="reason" required maxLength={5000} /></label>
+      {error && <p role="alert">{error}</p>}
+      <button className={form.primary} disabled={!entry && !points}>{saving ? 'Сохраняем…' : entry ? 'Подтвердить аннулирование' : 'Начислить'}</button>
+      {' '}<button type="button" onClick={onClose}>Назад</button>
+    </fieldset>
+  </form>
+}
+
+export function StaffAwards({ actorId, csrf, onExpired }: { actorId: number; csrf: string; onExpired(): void }) {
+  const [recipient, setRecipient] = useState<Profile | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [version, setVersion] = useState(0)
+  const [editor, setEditor] = useState<'issue' | Entry | null>(null)
+  async function find(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const id = String(new FormData(event.currentTarget).get('participant'))
+    setBusy(true); setError('')
+    try {
+      const user: Profile = await (await api('/staff/participants/' + encodeURIComponent(id))).json()
+      if (!user.registered_at) { setError('Участник ещё не завершил регистрацию.'); return }
+      setRecipient(user); setNotice('')
+    } catch (e) { setError(message(e, 'Не удалось открыть профиль.', onExpired)) }
+    finally { setBusy(false) }
+  }
+  if (!recipient) return <form className={form.editor} onSubmit={find}><h2>Баллы участника</h2>
+    <label>ID участника<input name="participant" inputMode="numeric" pattern="[1-9][0-9]*" maxLength={19} required /></label>
+    {error && <p role="alert">{error}</p>}
+    <button className={form.primary} disabled={busy}>{busy ? 'Ищем…' : 'Открыть участника'}</button>
+  </form>
+  return <section className={form.list}><h2>{recipient.full_name} · №{recipient.id}</h2>
+    {editor ? <AwardForm actorId={actorId} recipient={recipient} entry={editor === 'issue' ? null : editor} csrf={csrf} onExpired={onExpired}
+      onClose={() => setEditor(null)} onSaved={balance => {
+        setNotice((editor === 'issue' ? 'Баллы начислены.' : 'Начисление аннулировано.') + ' Баланс после операции: ' + balance + '.')
+        setEditor(null); setVersion(n => n + 1)
+      }} /> : <>
+      {notice && <p role="status">{notice}</p>}
+      <div><button className={form.primary} onClick={() => setEditor('issue')}>Выдать баллы</button>
+        {' '}<button onClick={() => setRecipient(null)}>Сменить участника</button></div>
+      <History key={version} path={'/staff/participants/' + recipient.id + '/history'} onCancel={setEditor} onExpired={onExpired} />
+    </>}
+  </section>
+}
