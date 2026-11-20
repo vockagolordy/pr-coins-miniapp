@@ -4,6 +4,7 @@ import { api, ApiError, launchData, post, qrEntry, session } from './session'
 import styles from './App.module.css'
 import { Program } from './Program'
 import { StaffAwards, Wallet } from './Awards'
+import { Moderation } from './Posts'
 import { Scanner } from './Scanner'
 import { QrDesk } from './QrDesk'
 import { entryCode, validCode } from './qr'
@@ -199,7 +200,9 @@ export function RegistrationApp() {
             ) : active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? (
               <QrDesk staff={staff} actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'wallet' ? (
-              <Wallet profile={profile} onExpired={reauthenticate} />
+              <Wallet csrf={current.csrf} profile={profile} onExpired={reauthenticate} />
+            ) : active === 'posts' && staff ? (
+              <Moderation actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'overview' && staff ? (
               <StaffAwards actorId={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'program' || (active === 'points' && staff) ? (

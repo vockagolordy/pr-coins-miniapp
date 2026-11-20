@@ -63,6 +63,7 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public retryAfter?: number,
+    public detail?: { post?: { status: string; reason?: string; cancel_reason?: string } },
   ) {
     super(message)
   }
@@ -81,6 +82,7 @@ export async function api(path: string, options: RequestInit = {}) {
       result.status,
       body?.detail?.message ?? 'Не удалось выполнить запрос.',
       body?.detail?.retry_after,
+      body?.detail,
     )
   }
   return result
@@ -98,3 +100,31 @@ export const post = (body: object, csrf?: string): RequestInit => ({
   headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-CSRF-Token': csrf } : {}) },
   body: JSON.stringify(body),
 })
+
+export async function submitAction<T>(
+  actor: number,
+  csrf: string,
+  path: string,
+  data: object = {},
+  method = 'POST',
+  namespace = 'prcoins.posts',
+): Promise<T> {
+  const body = JSON.stringify(data)
+  const slot = [namespace, actor, method, path].join(':')
+  const stored = sessionStorage.getItem(slot)
+  const pending = stored ? JSON.parse(stored) : null
+  const key = pending?.body === body ? pending.key : crypto.randomUUID()
+  sessionStorage.setItem(slot, JSON.stringify({ body, key }))
+  const response = await api(path, {
+    method,
+    body,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrf,
+      'Idempotency-Key': key,
+    },
+  })
+  const result = await response.json()
+  sessionStorage.removeItem(slot)
+  return result
+}

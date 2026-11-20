@@ -3,11 +3,17 @@ import { api, ApiError, type Profile } from './session'
 import form from './Program.module.css'
 import styles from './App.module.css'
 
+import { PostForm, kinds, type Draft } from './Posts'
+
 interface Entry {
   id: number
   amount: number
   source: 'manual' | 'qr' | 'post'
-  status: 'completed' | 'cancelled'
+  status: 'completed' | 'cancelled' | 'pending' | 'rejected' | 'duplicate'
+  kind: Draft['kind'] | null
+  url: string | null
+  post_request_id: number | null
+  previous_id: number | null
   activity_name_snapshot: string | null
   reason: string | null
   cancel_reason: string | null
@@ -23,6 +29,13 @@ const date = new Intl.DateTimeFormat('ru-RU', {
   timeStyle: 'short',
   timeZone: 'Europe/Moscow',
 })
+const historyStatuses = {
+  completed: 'Успешно',
+  cancelled: 'Аннулировано',
+  pending: 'На проверке',
+  rejected: 'Отклонено',
+  duplicate: 'Уже засчитано',
+}
 const pageSize = 25
 const titles = { manual: 'Ручное начисление', qr: 'Начисление по QR', post: 'Публикация' }
 
@@ -37,9 +50,11 @@ function message(e: unknown, fallback: string, onExpired: () => void) {
 function History({
   path,
   onCancel,
+  onCorrect,
   onExpired,
 }: {
   path: string
+  onCorrect?: (draft: Draft) => void
   onCancel?: (entry: Entry) => void
   onExpired(): void
 }) {
@@ -75,15 +90,50 @@ function History({
       {rows.map((row) => (
         <article key={row.id}>
           <small>
-            {date.format(new Date(row.created_at))} МСК ·{' '}
-            {row.status === 'completed' ? 'Успешно' : 'Аннулировано'}
+            {date.format(new Date(row.created_at))} МСК · {historyStatuses[row.status]}
           </small>
-          <h3>{row.activity_name_snapshot ?? titles[row.source]}</h3>
+          <h3>{row.kind ? kinds[row.kind] : (row.activity_name_snapshot ?? titles[row.source])}</h3>
+          {row.post_request_id && (
+            <p>
+              Заявка №{row.post_request_id}
+              {row.previous_id && ' · Исправление заявки №' + row.previous_id}
+            </p>
+          )}
+          {row.url && (
+            <p>
+              <a href={row.url} target="_blank" rel="noopener noreferrer">
+                Открыть публикацию ВКонтакте
+              </a>
+            </p>
+          )}
+
           <strong>
-            {row.status === 'completed' ? '+' : ''}
+            {row.status === 'completed' ? '+' : row.source === 'post' ? 'Награда по заявке · ' : ''}
             {row.amount} коинов
           </strong>
-          {row.reason && <p>Причина выдачи · {row.reason}</p>}
+          {row.reason && (
+            <p>
+              {row.source === 'post' ? 'Причина решения' : 'Причина выдачи'} · {row.reason}
+            </p>
+          )}
+          {onCorrect &&
+            row.post_request_id &&
+            row.kind &&
+            row.url &&
+            ['cancelled', 'rejected', 'duplicate'].includes(row.status) && (
+              <button
+                type="button"
+                onClick={() =>
+                  onCorrect({
+                    previous_id: row.post_request_id ?? undefined,
+                    kind: row.kind ?? 'clip',
+                    url: row.url ?? '',
+                  })
+                }
+              >
+                Исправить и подать снова
+              </button>
+            )}
           {row.cancelled_at && (
             <p>
               Аннулировано {date.format(new Date(row.cancelled_at))} МСК · {row.cancel_reason}
@@ -115,7 +165,9 @@ function History({
   )
 }
 
-export function Wallet({ profile, onExpired }: { profile: Profile; onExpired(): void }) {
+export function Wallet({ profile, csrf, onExpired }: { profile: Profile; csrf: string; onExpired(): void }) {
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [notice, setNotice] = useState('')
   const [balance, setBalance] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -134,6 +186,21 @@ export function Wallet({ profile, onExpired }: { profile: Profile; onExpired(): 
       active = false
     }
   }, [profile.id, retry, onExpired])
+  if (draft)
+    return (
+      <PostForm
+        actor={profile.id}
+        csrf={csrf}
+        onExpired={onExpired}
+        draft={draft}
+        onClose={() => setDraft(null)}
+        onSaved={(id) => {
+          setDraft(null)
+          setNotice('Заявка №' + id + ' отправлена на проверку.')
+          setRetry((n) => n + 1)
+        }}
+      />
+    )
   return (
     <>
       <div className={styles.balance}>
@@ -154,7 +221,14 @@ export function Wallet({ profile, onExpired }: { profile: Profile; onExpired(): 
         )}
       </div>
       <small>ID участника · {profile.id}</small>
-      <History path="/me/history" onExpired={onExpired} />
+      <button type="button" className={form.primary} onClick={() => setDraft({ kind: 'clip', url: '' })}>
+        Подать публикацию
+      </button>
+      <button type="button" onClick={() => setRetry((n) => n + 1)}>
+        Обновить баллы и историю
+      </button>
+      {notice && <p role="status">{notice}</p>}
+      <History key={retry} path="/me/history" onExpired={onExpired} onCorrect={setDraft} />
     </>
   )
 }

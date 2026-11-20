@@ -1,4 +1,8 @@
-import { api } from './session'
+import { submitAction } from './session'
+
+export function qrAction<T>(actor: number, csrf: string, path: string, data: object = {}, method = 'POST') {
+  return submitAction<T>(actor, csrf, path, data, method, 'prcoins.qr')
+}
 
 export interface QrCode {
   code: string
@@ -43,33 +47,6 @@ export function entryCode() {
     query.get('tgWebAppStartParam') ??
     new URLSearchParams(window.Telegram?.WebApp?.initData).get('start_param')
   return query.get('qr') ?? (start?.startsWith('qr_') ? start.slice(3) : null)
-}
-
-export async function qrAction<T>(
-  actor: number,
-  csrf: string,
-  path: string,
-  data: object = {},
-  method = 'POST',
-): Promise<T> {
-  const body = JSON.stringify(data)
-  const slot = ['prcoins.qr', actor, method, path].join(':')
-  const stored = sessionStorage.getItem(slot)
-  const pending = stored ? JSON.parse(stored) : null
-  const key = pending?.body === body ? pending.key : crypto.randomUUID()
-  sessionStorage.setItem(slot, JSON.stringify({ body, key }))
-  const response = await api(path, {
-    method,
-    body,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': csrf,
-      'Idempotency-Key': key,
-    },
-  })
-  const result = await response.json()
-  sessionStorage.removeItem(slot)
-  return result
 }
 
 const date = new Intl.DateTimeFormat('ru-RU', {
