@@ -7,7 +7,9 @@ down_revision = "0001"
 
 
 def upgrade():
-    op.execute("CREATE DOMAIN coin_amount AS numeric CHECK (VALUE >= 1 AND VALUE < 'Infinity'::numeric AND VALUE = trunc(VALUE))")
+    op.execute(
+        "CREATE DOMAIN coin_amount AS numeric CHECK (VALUE >= 1 AND VALUE < 'Infinity'::numeric AND VALUE = trunc(VALUE))"
+    )
     op.execute("""
         CREATE TABLE users (
             id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -136,9 +138,15 @@ def upgrade():
         )
     """)
     op.execute("INSERT INTO event_settings(id,title) VALUES (1,'Пиар-коины')")
-    op.execute("CREATE UNIQUE INDEX active_activity_award ON point_transactions(user_id,activity_id) WHERE status='completed' AND activity_id IS NOT NULL")
-    op.execute("CREATE UNIQUE INDEX lifetime_qr_award ON point_transactions(user_id,activity_id) WHERE source='qr'")
-    op.execute("CREATE UNIQUE INDEX active_publication ON post_requests(publication_key) WHERE status='approved'")
+    op.execute(
+        "CREATE UNIQUE INDEX active_activity_award ON point_transactions(user_id,activity_id) WHERE status='completed' AND activity_id IS NOT NULL"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX lifetime_qr_award ON point_transactions(user_id,activity_id) WHERE source='qr'"
+    )
+    op.execute(
+        "CREATE UNIQUE INDEX active_publication ON post_requests(publication_key) WHERE status='approved'"
+    )
     op.execute("CREATE INDEX user_history ON point_transactions(user_id,created_at DESC)")
     op.execute("CREATE INDEX moderation_queue ON post_requests(status,submitted_at)")
     op.execute("CREATE INDEX activity_program ON activities(program_item_id)")
@@ -150,13 +158,27 @@ def upgrade():
             RAISE EXCEPTION 'Operation prohibited on %', TG_TABLE_NAME USING ERRCODE='23514';
         END $$
     """)
-    op.execute("CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON event_settings FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON qr_codes FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER protect_history BEFORE UPDATE OR DELETE OR TRUNCATE ON user_logs FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER protect_history BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON point_transactions FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON users FOR EACH STATEMENT EXECUTE FUNCTION deny_change()")
-    op.execute("CREATE TRIGGER fixed_identity BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.role <> NEW.role OR OLD.telegram_id <> NEW.telegram_id) EXECUTE FUNCTION deny_change()")
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON event_settings FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON qr_codes FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE UPDATE OR DELETE OR TRUNCATE ON user_logs FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON point_transactions FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER protect_history BEFORE DELETE OR TRUNCATE ON users FOR EACH STATEMENT EXECUTE FUNCTION deny_change()"
+    )
+    op.execute(
+        "CREATE TRIGGER fixed_identity BEFORE UPDATE ON users FOR EACH ROW WHEN (OLD.role <> NEW.role OR OLD.telegram_id <> NEW.telegram_id) EXECUTE FUNCTION deny_change()"
+    )
     op.execute("""
         CREATE TRIGGER permanent_code BEFORE UPDATE ON qr_codes FOR EACH ROW WHEN
         (OLD.code <> NEW.code OR (OLD.activity_id IS NOT NULL AND
@@ -174,7 +196,9 @@ def upgrade():
             RETURN NEW;
         END $$
     """)
-    op.execute("CREATE TRIGGER keep_award BEFORE UPDATE ON point_transactions FOR EACH ROW EXECUTE FUNCTION protect_award()")
+    op.execute(
+        "CREATE TRIGGER keep_award BEFORE UPDATE ON point_transactions FOR EACH ROW EXECUTE FUNCTION protect_award()"
+    )
     op.execute("""
         CREATE FUNCTION check_recipient() RETURNS trigger LANGUAGE plpgsql AS $$
         BEGIN
@@ -192,11 +216,17 @@ def upgrade():
             RETURN NEW;
         END $$
     """)
-    op.execute("CREATE TRIGGER eligible_recipient BEFORE INSERT ON point_transactions FOR EACH ROW EXECUTE FUNCTION check_recipient()")
-    op.execute("CREATE TRIGGER eligible_applicant BEFORE INSERT ON post_requests FOR EACH ROW EXECUTE FUNCTION check_recipient()")
+    op.execute(
+        "CREATE TRIGGER eligible_recipient BEFORE INSERT ON point_transactions FOR EACH ROW EXECUTE FUNCTION check_recipient()"
+    )
+    op.execute(
+        "CREATE TRIGGER eligible_applicant BEFORE INSERT ON post_requests FOR EACH ROW EXECUTE FUNCTION check_recipient()"
+    )
 
 
 def downgrade():
-    op.execute("DROP TABLE contest_results, idempotency_keys, sessions, audit_log, user_logs, point_transactions, post_requests, qr_codes, activities, program_items, post_windows, event_settings, users")
+    op.execute(
+        "DROP TABLE contest_results, idempotency_keys, sessions, audit_log, user_logs, point_transactions, post_requests, qr_codes, activities, program_items, post_windows, event_settings, users"
+    )
     op.execute("DROP FUNCTION deny_change(), protect_award(), check_recipient()")
     op.execute("DROP DOMAIN coin_amount")

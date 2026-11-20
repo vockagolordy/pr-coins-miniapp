@@ -22,7 +22,9 @@ def require_loopback(request: Request):
     if not request.client or request.client.host not in hosts or request.url.hostname not in hosts:
         raise HTTPException(403, "Loopback required")
     origin = request.headers.get("origin")
-    if origin and origin not in {f"http://{h}:{p}" for h in ("localhost", "127.0.0.1", "[::1]") for p in (5173, 8000)}:
+    if origin and origin not in {
+        f"http://{h}:{p}" for h in ("localhost", "127.0.0.1", "[::1]") for p in (5173, 8000)
+    }:
         raise HTTPException(403, "Invalid origin")
 
 
@@ -33,8 +35,9 @@ async def start(profile: Profile, request: Request, response: Response):
         raise HTTPException(403, "Local demo header required")
     payload = f"{profile.role}.{int(time.time()) + TTL}.{secrets.token_hex(16)}"
     signature = hmac.new(request.app.state.local_key, payload.encode(), hashlib.sha256).hexdigest()
-    response.set_cookie(COOKIE, f"{payload}.{signature}", max_age=TTL, httponly=True,
-                        samesite="strict", path="/api/v1/local")
+    response.set_cookie(
+        COOKIE, f"{payload}.{signature}", max_age=TTL, httponly=True, samesite="strict", path="/api/v1/local"
+    )
     response.headers["Cache-Control"] = "no-store"
     return profile
 

@@ -4,12 +4,20 @@ import styles from './App.module.css'
 
 import { menus, roles, sections, type Role } from './navigation'
 import { RegistrationApp } from './RegistrationApp'
-const local = import.meta.env.DEV && import.meta.env.MODE === 'local-test'
-  && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+const local =
+  import.meta.env.DEV &&
+  import.meta.env.MODE === 'local-test' &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
 function readRole(data: unknown): Role {
-  if (data && typeof data === 'object' && 'role' in data && typeof data.role === 'string'
-    && Object.hasOwn(roles, data.role)) return data.role as Role
+  if (
+    data &&
+    typeof data === 'object' &&
+    'role' in data &&
+    typeof data.role === 'string' &&
+    Object.hasOwn(roles, data.role)
+  )
+    return data.role as Role
   throw new Error('Не удалось прочитать профиль API.')
 }
 
@@ -23,7 +31,7 @@ function App() {
   const [attempt, setAttempt] = useState(0)
   const [hash, setHash] = useState(location.hash.slice(1))
   const menu = role ? menus[role] : []
-  const active = menu.find(key => key === hash) ?? menu[0]
+  const active = menu.find((key) => key === hash) ?? menu[0]
 
   useEffect(() => {
     const onChange = () => setHash(location.hash.slice(1))
@@ -46,7 +54,8 @@ function App() {
         if (local) {
           const me = await fetch('/api/v1/local/me', { signal, cache: 'no-store' })
           if (me.ok) current = readRole(await me.json())
-          else if (me.status === 404 || me.status === 403) sessionError = 'Тестовые сессии недоступны. Проверьте настройки API.'
+          else if (me.status === 404 || me.status === 403)
+            sessionError = 'Тестовые сессии недоступны. Проверьте настройки API.'
           else if (me.status !== 401) throw new Error()
         }
         if (controller.signal.aborted) return
@@ -59,14 +68,20 @@ function App() {
         setReady(false)
         setRole(null)
         setError('')
-        setStatus(reason instanceof Error && reason.message === 'Сервис не готов'
-          ? reason.message : 'Нет связи с API')
+        setStatus(
+          reason instanceof Error && reason.message === 'Сервис не готов'
+            ? reason.message
+            : 'Нет связи с API',
+        )
       } finally {
         if (!controller.signal.aborted) timer = window.setTimeout(check, 5000)
       }
     }
     void check()
-    return () => { controller.abort(); clearTimeout(timer) }
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
   }, [attempt, busy])
 
   async function selectRole(next: Role) {
@@ -75,8 +90,10 @@ function App() {
     setError('')
     try {
       const response = await fetch('/api/v1/local/session', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Local-Demo': '1' },
-        body: JSON.stringify({ role: next }), signal: AbortSignal.timeout(5000),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Local-Demo': '1' },
+        body: JSON.stringify({ role: next }),
+        signal: AbortSignal.timeout(5000),
       })
       if (!response.ok || readRole(await response.json()) !== next) throw new Error()
       location.hash = menus[next][0]
@@ -87,22 +104,71 @@ function App() {
     }
   }
 
-  return <div className={styles.shell}>
-    <header className={styles.header}><span className={styles.coin} aria-hidden="true">₽</span>Пиар-коины</header>
-    <main>
-      <div className={styles.connection} role="status"><i data-ready={ready} />{status}</div>
-      {!ready && <button onClick={() => setAttempt(n => n + 1)}>Проверить связь</button>}
-      {local && <label className={styles.picker}>Тестовый профиль
-        <select value={role ?? ''} disabled={busy || !ready} onChange={e => void selectRole(e.target.value as Role)}>
-          <option value="" disabled>Выберите роль</option>
-          {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>}
-      {(error || switchError) && <p role="alert">{error || switchError}</p>}
-      {active && <section className={styles.content}><h1>{sections[active][0]}</h1><p>{sections[active][1]}</p></section>}
-    </main>
-    {active && <nav aria-label="Разделы">{menu.map(key => <a key={key} href={'#' + key}
-      aria-current={key === active ? 'page' : undefined}>{sections[key][0]}</a>)}</nav>}
-  </div>
+  return (
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <span className={styles.coin} aria-hidden="true">
+          ₽
+        </span>
+        Пиар-коины
+      </header>
+      <main>
+        <div className={styles.connection} role="status">
+          <i data-ready={ready} />
+          {status}
+        </div>
+        {!ready && (
+          <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+            Проверить связь
+          </button>
+        )}
+        {local && (
+          <label className={styles.picker}>
+            Тестовый профиль
+            <select
+              value={role ?? ''}
+              disabled={busy || !ready}
+              onChange={(e) => void selectRole(e.target.value as Role)}
+            >
+              <option value="" disabled>
+                Выберите роль
+              </option>
+              {Object.entries(roles).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(error || switchError) && <p role="alert">{error || switchError}</p>}
+        {active && (
+          <section className={styles.content}>
+            <h1>{sections[active][0]}</h1>
+            <p>{sections[active][1]}</p>
+          </section>
+        )}
+      </main>
+      {active && (
+        <nav aria-label="Разделы">
+          {menu.map((key) => (
+            <a key={key} href={'#' + key} aria-current={key === active ? 'page' : undefined}>
+              {sections[key][0]}
+            </a>
+          ))}
+        </nav>
+      )}
+    </div>
+  )
 }
-createRoot(document.getElementById('root')!).render(local && !new URLSearchParams(location.search).has('telegram') && !new URLSearchParams(location.search).has('qr') ? <App /> : <RegistrationApp />)
+const root = document.getElementById('root')
+if (!root) throw new Error('Missing app root')
+createRoot(root).render(
+  local &&
+    !new URLSearchParams(location.search).has('telegram') &&
+    !new URLSearchParams(location.search).has('qr') ? (
+    <App />
+  ) : (
+    <RegistrationApp />
+  ),
+)

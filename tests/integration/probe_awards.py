@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import text
 
 from packages.db.connection import create_engine
-from tests.integration.probe_auth import Client, ORIGIN, TOKEN
+from tests.integration.probe_auth import ORIGIN, TOKEN, Client
 from tests.integration.probe_server import serve
 
 PATH = "/staff/transactions"
@@ -27,12 +27,19 @@ async def check_db(uid, failed_key):
             for table, clause in [
                 ("point_transactions", "user_id=:uid"),
                 ("user_logs", "user_id=:uid AND event IN ('manual_award','cancel_award')"),
-                ("audit_log", "object_id=:uid AND action IN ('manual_award','cancel_award') AND user_log_id IS NOT NULL"),
+                (
+                    "audit_log",
+                    "object_id=:uid AND action IN ('manual_award','cancel_award') AND user_log_id IS NOT NULL",
+                ),
             ]:
                 count = await db.scalar(text(f"SELECT count(*) FROM {table} WHERE {clause}"), params)
                 assert count == (4 if table == "point_transactions" else 5), (table, count)
-            assert await db.scalar(text("SELECT count(*) FROM idempotency_keys WHERE key=:key"),
-                                   {"key": failed_key}) == 0
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM idempotency_keys WHERE key=:key"), {"key": failed_key}
+                )
+                == 0
+            )
     finally:
         await engine.dispose()
 
@@ -68,8 +75,12 @@ def verify():
         assert write(admin, cancel_path, reason, 200, cancel_key)["balance"] == 0
         assert write(admin, cancel_path, reason, 200, cancel_key)["transaction"]["amount"] == 17
         write(admin, cancel_path, reason, 409)
-        org.call(f"/staff/activities/{point['id']}", data={"title": "Обновлённый пункт"},
-                 method="PATCH", **{"Idempotency-Key": uuid4().hex})
+        org.call(
+            f"/staff/activities/{point['id']}",
+            data={"title": "Обновлённый пункт"},
+            method="PATCH",
+            **{"Idempotency-Key": uuid4().hex},
+        )
 
         def compete(client):
             result = write(client, PATH, payload, (201, 409))
@@ -95,7 +106,10 @@ def verify():
         assert len(org.call(staff_path)) == 4
         volunteer.call(staff_path, 403)
         user.call(staff_path, 403)
-        assert next(a for a in org.call("/staff/activities") if a["id"] == point["id"])["reward"] == point["reward"]
+        assert (
+            next(a for a in org.call("/staff/activities") if a["id"] == point["id"])["reward"]
+            == point["reward"]
+        )
 
         failed_key = uuid4().hex
         if restricted := os.getenv("AWARDS_NO_AUDIT_DATABASE_URL"):

@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import text
 
 from packages.db.connection import create_engine
-from tests.integration.probe_auth import Client, ORIGIN, TOKEN
+from tests.integration.probe_auth import ORIGIN, TOKEN, Client
 from tests.integration.probe_server import serve
 
 
@@ -17,10 +17,19 @@ async def check_audit(entry_id):
     engine = create_engine()
     try:
         async with engine.connect() as db:
-            rows = (await db.execute(text("""
+            rows = (
+                (
+                    await db.execute(
+                        text("""
                 SELECT action,old_values,new_values FROM audit_log
                 WHERE object_type='program_item' AND object_id=:id ORDER BY id
-            """), {"id": entry_id})).mappings().all()
+            """),
+                        {"id": entry_id},
+                    )
+                )
+                .mappings()
+                .all()
+            )
             assert [r["action"] for r in rows] == ["program_item_created", "program_item_updated"]
             assert rows[0]["new_values"] == rows[1]["old_values"]
             assert rows[1]["new_values"]["location"] == "Зал Б"
@@ -38,8 +47,14 @@ def verify():
             return user.call(path, status, payload, method=method, **{"Idempotency-Key": key or uuid4().hex})
 
         schedule, points = "/staff/program", "/staff/activities"
-        talk = dict(title="Медиа форума", description="Обсуждение кейса", location="Зал А",
-                    speaker="Анна", starts_at="2026-11-28T09:00:00Z", ends_at="2026-11-28T10:00:00Z")
+        talk = {
+            "title": "Медиа форума",
+            "description": "Обсуждение кейса",
+            "location": "Зал А",
+            "speaker": "Анна",
+            "starts_at": "2026-11-28T09:00:00Z",
+            "ends_at": "2026-11-28T10:00:00Z",
+        }
         key = uuid4().hex
         with ThreadPoolExecutor() as pool:
             results = list(pool.map(lambda _: write(organizer, schedule, talk, key=key), range(2)))
@@ -50,10 +65,11 @@ def verify():
         write(admin, f"{schedule}/{entry_id}", {"location": "Зал Б"}, 200, "PATCH")
         write(admin, f"{schedule}/{entry_id}", {"ends_at": talk["starts_at"]}, 422, "PATCH")
         break_id = write(admin, schedule, dict(talk, title="Перерыв", speaker=None))["id"]
-        base = dict(title="Посещение", kind="visit", description="Отметка в зале", reward=10)
+        base = {"title": "Посещение", "kind": "visit", "description": "Отметка в зале", "reward": 10}
         visit = write(admin, points, dict(base, program_item_id=entry_id))
-        question = write(organizer, points, dict(base, kind="question", title="Вопрос", reward=5,
-                                                  program_item_id=entry_id))
+        question = write(
+            organizer, points, dict(base, kind="question", title="Вопрос", reward=5, program_item_id=entry_id)
+        )
         standalone = write(organizer, points, base)
         write(organizer, f"{points}/{visit['id']}", {"title": "Посещение зала"}, 200, "PATCH")
         write(admin, f"{points}/{visit['id']}", {"reward": 11}, 422, "PATCH")

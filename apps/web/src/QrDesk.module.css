@@ -1,4 +1,28 @@
-.code { display: block; width: min(100%, 23rem); height: auto; margin: 1rem auto; image-rendering: pixelated }
-.actions { display: flex; flex-wrap: wrap; gap: .4rem; border: 0; padding: 0; margin: 0 }
-.url { display: grid; gap: .35rem; font-size: .9rem }
-.url input { width: 100%; min-width: 0; padding: .65rem; font: inherit; border: 1px solid #899f93; border-radius: .5rem }
+.code {
+  display: block;
+  width: min(100%, 23rem);
+  height: auto;
+  margin: 1rem auto;
+  image-rendering: pixelated;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.url {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+.url input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  font: inherit;
+  border: 1px solid #899f93;
+  border-radius: 0.5rem;
+}

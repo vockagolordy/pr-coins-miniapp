@@ -1,15 +1,81 @@
-.list, .editor { display: grid; gap: .9rem; overflow-wrap: anywhere }
-.list article, .editor { padding: 1rem; background: #fff; border: 1px solid #d4dfd5; border-radius: .85rem }
-.list h2 { font-size: 1.15rem; margin: 1rem 0 .55rem }
-.list h3 { margin: .45rem 0; font: 600 1.45rem/1.25 Georgia, serif }
-.list article p { margin: .45rem 0; white-space: pre-line }
-.list small { color: #4b665a }
-.list ul { padding: 0; list-style: none; margin: .7rem 0 0 }
-.list li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid #e2ebe2 }
-.list strong { color: #174b3c }
-.list button.primary, .editor button.primary { background: #18463b; color: #fff }
-.editor h2 { font-size: 1.2rem; margin: 0 }
-.editor fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
-.editor label { display: grid; gap: .3rem; margin-bottom: .75rem }
-.editor input, .editor select, .editor textarea { font: inherit; color: inherit; width: 100%; min-width: 0; padding: .65rem; border: 1px solid #899f93; border-radius: .5rem; background: white }
-.editor textarea { min-height: 5rem; resize: vertical }
+.list,
+.editor {
+  display: grid;
+  gap: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.list article,
+.editor {
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #d4dfd5;
+  border-radius: 0.85rem;
+}
+.list h2 {
+  font-size: 1.15rem;
+  margin: 1rem 0 0.55rem;
+}
+.list h3 {
+  margin: 0.45rem 0;
+  font:
+    600 1.45rem / 1.25 Georgia,
+    serif;
+}
+.list article p {
+  margin: 0.45rem 0;
+  white-space: pre-line;
+}
+.list small {
+  color: #4b665a;
+}
+.list ul {
+  padding: 0;
+  list-style: none;
+  margin: 0.7rem 0 0;
+}
+.list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid #e2ebe2;
+}
+.list strong {
+  color: #174b3c;
+}
+.list button.primary,
+.editor button.primary {
+  background: #18463b;
+  color: #fff;
+}
+.editor h2 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+.editor fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.editor label {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.75rem;
+}
+.editor input,
+.editor select,
+.editor textarea {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid #899f93;
+  border-radius: 0.5rem;
+  background: white;
+}
+.editor textarea {
+  min-height: 5rem;
+  resize: vertical;
+}

@@ -14,9 +14,11 @@ async def verify():
         async with engine.connect() as db:
             async with db.begin():
                 await db.execute(text("CREATE TEMP TABLE awards (id integer PRIMARY KEY)"))
-                await db.execute(text(
-                    "CREATE TEMP TABLE journal (award_id integer REFERENCES awards, reason text NOT NULL)"
-                ))
+                await db.execute(
+                    text(
+                        "CREATE TEMP TABLE journal (award_id integer REFERENCES awards, reason text NOT NULL)"
+                    )
+                )
             async with db.begin():
                 await db.execute(text("INSERT INTO awards VALUES (1)"))
                 await db.execute(text("INSERT INTO journal VALUES (1, 'probe')"))

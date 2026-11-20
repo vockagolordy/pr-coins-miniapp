@@ -268,3 +268,15 @@ npm.cmd run dev:local
 ```powershell
 .\.venv\Scripts\python -m tests.integration.probe_posts
 ```
+
+## Линтер и форматтер
+
+Из корня репозитория установите версии инструментов из lock-файлов и запустите проверку:
+
+```powershell
+py -3.14 -m uv sync --locked
+npm.cmd --prefix apps/web ci
+.\scripts\quality.ps1
+```
+
+Команда проверяет Python-код приложения, миграций и тестов с помощью Ruff, а TypeScript, TSX, CSS и конфигурацию фронтенда — с помощью Biome. Для применения форматирования выполните `.\scripts\quality.ps1 -Format`. Оба режима возвращают ненулевой код при ошибке проверки.

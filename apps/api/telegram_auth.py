@@ -7,8 +7,9 @@ from urllib.parse import parse_qsl
 
 
 def telegram_user_id(init_data: str, bot_token: str) -> int:
-    pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True,
-                      max_num_fields=64, errors="strict")
+    pairs = parse_qsl(
+        init_data, keep_blank_values=True, strict_parsing=True, max_num_fields=64, errors="strict"
+    )
     fields = dict(pairs)
     if len(fields) != len(pairs) or any(
         not re.fullmatch(r"[a-zA-Z0-9_]+", k) or "\n" in v or "\r" in v for k, v in pairs

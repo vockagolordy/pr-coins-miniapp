@@ -3,7 +3,7 @@ import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from time import monotonic
 from uuid import uuid4
 
@@ -15,8 +15,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from apps.api.auth import router as auth_router
 from apps.api.awards import router as awards_router
 from apps.api.local_sessions import router
-from apps.api.program import router as program_router
 from apps.api.posts import router as posts_router
+from apps.api.program import router as program_router
 from apps.api.qr import router as qr_router
 from packages.db.connection import create_engine
 
@@ -52,7 +52,7 @@ logger.propagate = False
 
 @app.middleware("http")
 async def log_request(request: Request, call_next):
-    request.state.received_at = datetime.now(timezone.utc)
+    request.state.received_at = datetime.now(UTC)
     request_id = uuid4().hex
     started = monotonic()
     status = 500
@@ -62,14 +62,18 @@ async def log_request(request: Request, call_next):
         response.headers["X-Request-ID"] = request_id
         return response
     finally:
-        logger.info(json.dumps({
-            "time": datetime.now(timezone(timedelta(hours=3))).isoformat(),
-            "request_id": request_id,
-            "method": request.method,
-            "route": getattr(request.scope.get("route"), "path", None),
-            "status": status,
-            "duration_ms": round((monotonic() - started) * 1000),
-        }))
+        logger.info(
+            json.dumps(
+                {
+                    "time": datetime.now(timezone(timedelta(hours=3))).isoformat(),
+                    "request_id": request_id,
+                    "method": request.method,
+                    "route": getattr(request.scope.get("route"), "path", None),
+                    "status": status,
+                    "duration_ms": round((monotonic() - started) * 1000),
+                }
+            )
+        )
 
 
 @app.get("/health/live")
@@ -82,6 +86,6 @@ async def ready(request: Request):
     try:
         async with request.app.state.db.connect() as connection:
             await connection.execute(text("SELECT 1"))
-    except (SQLAlchemyError, OSError):
+    except SQLAlchemyError, OSError:
         return JSONResponse({"status": "unavailable"}, status_code=503)
     return {"status": "ready"}

@@ -3,7 +3,7 @@
 import asyncio
 import os
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from apps.api.qr import state
 from packages.db.connection import create_engine
-from tests.integration.probe_auth import Client, ORIGIN, TOKEN
+from tests.integration.probe_auth import ORIGIN, TOKEN, Client
 from tests.integration.probe_server import serve
 
 
@@ -27,11 +27,13 @@ async def claim_across_deadline(user, uid, admin, manage, claim):
             await conn.execute(text("SELECT id FROM users WHERE id=:id FOR UPDATE"), {"id": uid})
             window = await asyncio.to_thread(write, admin, manage + "/start", {"seconds": 3})
             task = asyncio.create_task(asyncio.to_thread(write, user, claim))
-            until = datetime.fromisoformat(window["ends_at"]) - datetime.now(timezone.utc)
+            until = datetime.fromisoformat(window["ends_at"]) - datetime.now(UTC)
             await asyncio.sleep(max(0, until.total_seconds()) + 0.15)
         result = await task
         assert result["outcome"] == "awarded"
-        assert datetime.fromisoformat(result["transaction"]["created_at"]) >= datetime.fromisoformat(window["ends_at"])
+        assert datetime.fromisoformat(result["transaction"]["created_at"]) >= datetime.fromisoformat(
+            window["ends_at"]
+        )
     finally:
         if task:
             await task
@@ -39,8 +41,8 @@ async def claim_across_deadline(user, uid, admin, manage, claim):
 
 
 def verify():
-    now = datetime.now(timezone.utc)
-    row = dict(status="scheduled", starts_at=now, ends_at=now + timedelta(seconds=5))
+    now = datetime.now(UTC)
+    row = {"status": "scheduled", "starts_at": now, "ends_at": now + timedelta(seconds=5)}
     assert state(row, now - timedelta(microseconds=1)) == "scheduled"
     assert state(row, now) == "open" and state(row, row["ends_at"]) == "expired"
 
@@ -57,7 +59,7 @@ def verify():
         vol.call(manage + "/image", 404)
         assert write(user, claim, status=409)["detail"]["code"] == "free_qr"
         user.call("/qr/unknown-probe", 404)
-        point = dict(title="Секция НПК", description="Тест", reward=11, kind="npk")
+        point = {"title": "Секция НПК", "description": "Тест", "reward": 11, "kind": "npk"}
         section = org.call("/staff/program")[0]["id"]
         point["program_item_id"] = section
         assigned = write(org, manage + "/assign", {"new_activity": point})
@@ -66,14 +68,21 @@ def verify():
         write(admin, "/staff/qr/demo-spare/assign", {"activity_id": assigned["activity_id"]}, 409)
         assert code in [c["code"] for c in vol.call("/staff/qr")]
         with vol.browser.open(server + "/api/v1" + manage + "/image") as response:
-            assert response.headers.get_content_type() == "image/png" and response.read(8) == b"\x89PNG\r\n\x1a\n"
+            assert (
+                response.headers.get_content_type() == "image/png"
+                and response.read(8) == b"\x89PNG\r\n\x1a\n"
+            )
         write(vol, manage + "/start", {"seconds": 60}, 403)
         write(vol, claim, status=403)
         user.call("/staff/qr", 403)
-        schedule = {"starts_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
-                    "ends_at": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()}
+        schedule = {
+            "starts_at": (datetime.now(UTC) + timedelta(hours=1)).isoformat(),
+            "ends_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat(),
+        }
         with ThreadPoolExecutor() as pool:
-            outcomes = list(pool.map(lambda c: write(c, manage + "/schedule", schedule, (200, 409)), (org, admin)))
+            outcomes = list(
+                pool.map(lambda c: write(c, manage + "/schedule", schedule, (200, 409)), (org, admin))
+            )
         assert sum(r.get("status") == "scheduled" for r in outcomes) == 1
         write(org, manage + "/schedule", schedule, method="PATCH")
         assert write(user, claim, status=409)["detail"]["code"] == "window_scheduled"
@@ -108,9 +117,13 @@ def verify():
         assert write(contender, claim, status=409)["detail"]["code"] == "window_expired"
         write(admin, manage + "/start", {"seconds": 60})
         with ThreadPoolExecutor() as pool:
-            manual = pool.submit(write, admin, "/staff/transactions",
-                                 {"user_id": recipient, "activity_id": assigned["activity_id"],
-                                  "amount": 7, "reason": "Тест"}, (201, 409))
+            manual = pool.submit(
+                write,
+                admin,
+                "/staff/transactions",
+                {"user_id": recipient, "activity_id": assigned["activity_id"], "amount": 7, "reason": "Тест"},
+                (201, 409),
+            )
             scan = pool.submit(write, contender, claim)
             assert scan.result()["outcome"] in ("already_awarded", "awarded")
             manual.result()
@@ -119,8 +132,12 @@ def verify():
         member = attendee.login(10**12 + uuid4().int % 10**10)["id"]
         attendee.call("/me/registration", data={"full_name": "Тест секции"})
         sibling = write(org, "/staff/activities", dict(point, title="Выступающий"), 201)
-        write(admin, "/staff/transactions", {"user_id": member, "activity_id": sibling["id"],
-                                             "amount": 11, "reason": "Участие в секции"}, 201)
+        write(
+            admin,
+            "/staff/transactions",
+            {"user_id": member, "activity_id": sibling["id"], "amount": 11, "reason": "Участие в секции"},
+            201,
+        )
         assert write(attendee, claim, status=409)["detail"]["code"] == "section_credited"
         another = write(org, "/staff/qr", status=201)["code"]
         write(org, "/staff/qr/" + another + "/assign", {"new_activity": dict(point, program_item_id=None)})
@@ -129,7 +146,9 @@ def verify():
         pending = Client(server)
         pending.login(990005)
         write(pending, claim, status=403)
-    print("QR pool, permanent assignment, PNG access, window lifecycle, receipt time and concurrent awards verified.")
+    print(
+        "QR pool, permanent assignment, PNG access, window lifecycle, receipt time and concurrent awards verified."
+    )
 
 
 if __name__ == "__main__":

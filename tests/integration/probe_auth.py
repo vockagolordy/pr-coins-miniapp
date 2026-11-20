@@ -24,8 +24,11 @@ TOKEN = secrets.token_hex(32)
 
 
 def launch_data(uid, age=0):
-    fields = {"user": json.dumps({"id": uid, "first_name": "Demo"}), "signature": "test",
-              "auth_date": str(int(time.time()) - age)}
+    fields = {
+        "user": json.dumps({"id": uid, "first_name": "Demo"}),
+        "signature": "test",
+        "auth_date": str(int(time.time()) - age),
+    }
     secret = hmac.new(b"WebAppData", TOKEN.encode(), "sha256").digest()
     check = "\n".join(f"{key}={fields[key]}" for key in sorted(fields))
     fields["hash"] = hmac.new(secret, check.encode(), "sha256").hexdigest()
@@ -40,10 +43,17 @@ class Client:
         self.csrf = ""
 
     def call(self, path, status=200, data=None, *, method=None, **headers):
-        request = Request(self.server + "/api/v1" + path,
-                          method=method, data=None if data is None else json.dumps(data).encode(),
-                          headers={"Content-Type": "application/json", "Origin": ORIGIN,
-                                   "X-CSRF-Token": self.csrf, **headers})
+        request = Request(
+            self.server + "/api/v1" + path,
+            method=method,
+            data=None if data is None else json.dumps(data).encode(),
+            headers={
+                "Content-Type": "application/json",
+                "Origin": ORIGIN,
+                "X-CSRF-Token": self.csrf,
+                **headers,
+            },
+        )
         try:
             response = self.browser.open(request, timeout=10)
         except HTTPError as exc:
@@ -65,14 +75,20 @@ async def check_storage(profile_id, raw_cookie):
     try:
         async with engine.begin() as db:
             for action in ("role_assigned", "registered"):
-                count = await db.scalar(text("""
+                count = await db.scalar(
+                    text("""
                     SELECT count(*) FROM audit_log a JOIN user_logs u ON u.id=a.user_log_id
                     WHERE u.user_id=:uid AND u.event=:action AND a.action=:action
-                """), {"uid": profile_id, "action": action})
+                """),
+                    {"uid": profile_id, "action": action},
+                )
                 assert count == 1
-            updated = await db.execute(text("""
+            updated = await db.execute(
+                text("""
                 UPDATE sessions SET expires_at=now()-interval '1 second' WHERE token_hash=:hash
-            """), {"hash": hashlib.sha256(raw_cookie.encode()).digest()})
+            """),
+                {"hash": hashlib.sha256(raw_cookie.encode()).digest()},
+            )
             assert updated.rowcount == 1
     finally:
         await engine.dispose()
@@ -83,8 +99,12 @@ def verify():
     with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
         a, b = Client(server), Client(server)
         a.call("/me", 401)
-        for invalid in (launch_data(uid, 3600), launch_data(uid, -100),
-                        launch_data(uid) + "&user=another", launch_data(uid).replace("Demo", "Other")):
+        for invalid in (
+            launch_data(uid, 3600),
+            launch_data(uid, -100),
+            launch_data(uid) + "&user=another",
+            launch_data(uid).replace("Demo", "Other"),
+        ):
             a.call("/auth/telegram", 401, {"initData": invalid})
         a.call("/auth/telegram", 403, {"initData": launch_data(uid)}, Origin="https://example.org")
         with ThreadPoolExecutor() as pool:

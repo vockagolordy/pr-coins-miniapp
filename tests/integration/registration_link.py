@@ -8,7 +8,6 @@ import os
 import time
 from urllib.parse import urlencode
 
-
 PROFILES = {"participant": 990005, "volunteer": 990003, "organizer": 990002, "admin": 990001}
 
 

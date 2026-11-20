@@ -19,9 +19,11 @@ def create_dispatcher(app_url: str) -> Dispatcher:
 
     @dispatcher.message(CommandStart(), lambda message: message.chat.type == "private")
     async def start(message: Message):
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="Открыть Пиар-коины", web_app=WebAppInfo(url=app_url))
-        ]])
+        keyboard = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text="Открыть Пиар-коины", web_app=WebAppInfo(url=app_url))]
+            ]
+        )
         await message.answer("Добро пожаловать! Откройте приложение форума.", reply_markup=keyboard)
 
     return dispatcher

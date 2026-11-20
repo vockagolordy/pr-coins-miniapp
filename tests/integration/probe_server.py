@@ -25,8 +25,16 @@ def serve(environment, enabled):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    command = [sys.executable, "-m", "uvicorn", "apps.api.main:app", "--port", str(port),
-               "--no-access-log", "--no-proxy-headers"]
+    command = [
+        sys.executable,
+        "-m",
+        "uvicorn",
+        "apps.api.main:app",
+        "--port",
+        str(port),
+        "--no-access-log",
+        "--no-proxy-headers",
+    ]
     env = dict(os.environ, APP_ENV=environment, ENABLE_LOCAL_SESSIONS=enabled)
     proc = subprocess.Popen(command, env=env)
     url = f"http://127.0.0.1:{port}"
@@ -35,10 +43,10 @@ def serve(environment, enabled):
             if proc.poll() is not None:
                 raise RuntimeError("API exited during startup")
             try:
-                with socket.create_connection(("127.0.0.1", port), timeout=.2):
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                     break
             except OSError:
-                time.sleep(.1)
+                time.sleep(0.1)
         else:
             raise TimeoutError("API startup timed out")
         yield url
@@ -52,9 +60,11 @@ def verify_api():
 
     def request(path, role=None, headers=None):
         body = None if role is None else json.dumps({"role": role}).encode()
-        req = Request(url + path, data=body, headers={
-            "Content-Type": "application/json", "X-Local-Demo": "1", **(headers or {})
-        })
+        req = Request(
+            url + path,
+            data=body,
+            headers={"Content-Type": "application/json", "X-Local-Demo": "1", **(headers or {})},
+        )
         try:
             response = client.open(req, timeout=5)
         except HTTPError as exc:
@@ -82,8 +92,9 @@ def verify_api():
         assert request(session, "admin")[0] == 404
         assert request(me)[0] == 404
     env = dict(os.environ, APP_ENV="production", ENABLE_LOCAL_SESSIONS="1")
-    invalid = subprocess.run([sys.executable, "-c", "import apps.api.main"], env=env,
-                             capture_output=True, text=True)
+    invalid = subprocess.run(
+        [sys.executable, "-c", "import apps.api.main"], env=env, capture_output=True, text=True, check=False
+    )
     assert invalid.returncode and "Local sessions require" in invalid.stderr
 
 
@@ -92,10 +103,18 @@ async def verify_bot():
     dispatcher = create_dispatcher(url)
     async with Bot("123456:local_test") as bot:
         for chat_type in ("private", "group"):
-            update = Update.model_validate({"update_id": 1, "message": {
-                "message_id": 1, "date": 1, "chat": {"id": 1, "type": chat_type},
-                "text": "/start", "entities": [{"type": "bot_command", "offset": 0, "length": 6}]
-            }})
+            update = Update.model_validate(
+                {
+                    "update_id": 1,
+                    "message": {
+                        "message_id": 1,
+                        "date": 1,
+                        "chat": {"id": 1, "type": chat_type},
+                        "text": "/start",
+                        "entities": [{"type": "bot_command", "offset": 0, "length": 6}],
+                    },
+                }
+            )
             with patch.object(Bot, "__call__", new_callable=AsyncMock) as send:
                 await dispatcher.feed_update(bot, update)
                 if chat_type == "group":

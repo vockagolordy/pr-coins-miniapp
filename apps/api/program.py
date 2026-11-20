@@ -3,13 +3,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
 from pydantic import (
-    AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints,
-    ValidationError, field_serializer, model_validator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_serializer,
+    model_validator,
 )
 from sqlalchemy import text
 
 from apps.api.auth import DB, Profile, denied, registered_roles
-
 from apps.api.idempotency import Key, begin_mutation
 
 router = APIRouter(prefix="/api/v1", tags=["Program"])
@@ -17,8 +22,12 @@ Staff = Annotated[Profile, Depends(registered_roles("admin", "organizer"))]
 Reader = Annotated[Profile, Depends(registered_roles("participant", "organizer", "admin"))]
 RecordID = Annotated[int, Path(gt=0, lt=2**63)]
 
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250, pattern=r"^[^\x00]+$")]
-Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000, pattern=r"^[^\x00]+$")]
+Name = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250, pattern=r"^[^\x00]+$")
+]
+Description = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000, pattern=r"^[^\x00]+$")
+]
 
 
 class Fields(BaseModel):
@@ -72,7 +81,7 @@ class PointFields(Fields):
     description: Description
     kind: Name
     program_item_id: Annotated[int, Field(strict=True, gt=0, lt=2**63)] | None = None
-    reward: Annotated[int, Field(strict=True, gt=0, le=2**53-1)]
+    reward: Annotated[int, Field(strict=True, gt=0, le=2**53 - 1)]
 
 
 class PointRecord(Fields):
@@ -89,13 +98,17 @@ class ScheduleEntry(ProgramRecord):
 
 
 async def schedule(db):
-    rows = (await db.execute(text("""
+    rows = (
+        await db.execute(
+            text("""
         SELECT p.*, COALESCE((
             SELECT jsonb_agg(to_jsonb(a) || jsonb_build_object('reward', trim_scale(a.reward)) ORDER BY a.id)
             FROM activities a WHERE a.program_item_id=p.id
         ), '[]'::jsonb) AS activities
         FROM program_items p ORDER BY p.starts_at,p.id
-    """))).mappings()
+    """)
+        )
+    ).mappings()
     return [ScheduleEntry.model_validate(row) for row in rows]
 
 
@@ -132,8 +145,10 @@ async def save(db, actor, key, payload, *, is_point, record_id=None):
     before = None
     if record_id is None:
         if is_point and payload.program_item_id is not None:
-            exists = await db.scalar(text("SELECT id FROM program_items WHERE id=:id FOR KEY SHARE"),
-                                     {"id": payload.program_item_id})
+            exists = await db.scalar(
+                text("SELECT id FROM program_items WHERE id=:id FOR KEY SHARE"),
+                {"id": payload.program_item_id},
+            )
             if exists is None:
                 raise denied(404, "program_not_found", "Запись программы не найдена.")
         values = payload.model_dump()
@@ -141,8 +156,11 @@ async def save(db, actor, key, payload, *, is_point, record_id=None):
         bindings = ", ".join(f":{k}" for k in values)
         statement = f"INSERT INTO {table} ({columns}) VALUES ({bindings}) RETURNING *"
     else:
-        row = (await db.execute(text(f"SELECT * FROM {table} WHERE id=:id FOR UPDATE"),
-                                {"id": record_id})).mappings().one_or_none()
+        row = (
+            (await db.execute(text(f"SELECT * FROM {table} WHERE id=:id FOR UPDATE"), {"id": record_id}))
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             raise denied(404, "record_not_found", "Запись не найдена.")
         before = point_record(row) if is_point else ProgramRecord.model_validate(row)
@@ -155,12 +173,21 @@ async def save(db, actor, key, payload, *, is_point, record_id=None):
         statement = f"UPDATE {table} SET {assignments} WHERE id=:id RETURNING *"
     row = (await db.execute(text(statement), values)).mappings().one()
     after = point_record(row) if is_point else ProgramRecord.model_validate(row)
-    params = dict(actor=actor.id, action=action, id=after.id, kind="activity" if is_point else "program_item",
-                  old=before.model_dump_json() if before else None, result=after.model_dump_json())
-    await db.execute(text("""
+    params = {
+        "actor": actor.id,
+        "action": action,
+        "id": after.id,
+        "kind": "activity" if is_point else "program_item",
+        "old": before.model_dump_json() if before else None,
+        "result": after.model_dump_json(),
+    }
+    await db.execute(
+        text("""
         INSERT INTO audit_log(actor_id,action,object_type,object_id,old_values,new_values)
         VALUES (:actor,:action,:kind,:id,CAST(:old AS jsonb),CAST(:result AS jsonb))
-    """), params)
+    """),
+        params,
+    )
     await mutation.remember(after)
     return after
 

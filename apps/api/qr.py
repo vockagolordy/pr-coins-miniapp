@@ -2,7 +2,7 @@ import io
 import math
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Annotated, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -95,26 +95,37 @@ SELECT_CODE = """
 
 
 async def lookup(db, code, lock=""):
-    row = (await db.execute(text(SELECT_CODE + " WHERE q.code=:code " + lock),
-                            {"code": code})).mappings().one_or_none()
+    row = (
+        (await db.execute(text(SELECT_CODE + " WHERE q.code=:code " + lock), {"code": code}))
+        .mappings()
+        .one_or_none()
+    )
     if row is None:
         raise denied(404, "unknown_qr", "Неизвестный QR-код.")
     return row
 
 
 async def audit(db, actor, row_id, action, old, new):
-    await db.execute(text("""
+    await db.execute(
+        text("""
         INSERT INTO audit_log(actor_id,action,object_type,object_id,old_values,new_values)
         VALUES (:actor,:action,'qr',:id,CAST(:old AS jsonb),CAST(:new AS jsonb))
-    """), {"actor": actor, "action": action, "id": row_id,
-           "old": old.model_dump_json() if old else None, "new": new.model_dump_json()})
+    """),
+        {
+            "actor": actor,
+            "action": action,
+            "id": row_id,
+            "old": old.model_dump_json() if old else None,
+            "new": new.model_dump_json(),
+        },
+    )
 
 
 @router.get("/staff/qr", response_model=list[Code])
 async def codes(staff: Display, db: DB):
     condition = " WHERE q.activity_id IS NOT NULL" if staff.role == "volunteer" else ""
     rows = (await db.execute(text(SELECT_CODE + condition + " ORDER BY q.id"))).mappings()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return [view(row, now) for row in rows]
 
 
@@ -124,7 +135,7 @@ async def image(code: str, staff: Display, db: DB):
     if staff.role == "volunteer" and row["activity_id"] is None:
         raise denied(404, "unknown_qr", "Неизвестный QR-код.")
     output = io.BytesIO()
-    segno.make_qr(view(row, datetime.now(timezone.utc)).url).save(output, kind="png", scale=8)
+    segno.make_qr(view(row, datetime.now(UTC)).url).save(output, kind="png", scale=8)
     return Response(output.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
@@ -136,7 +147,7 @@ async def generate(staff: Staff, key: Key, db: DB):
     code = secrets.token_urlsafe(24)
     await db.execute(text("INSERT INTO qr_codes(code) VALUES (:code)"), {"code": code})
     row = await lookup(db, code)
-    result = view(row, datetime.now(timezone.utc))
+    result = view(row, datetime.now(UTC))
     await audit(db, staff.id, row["id"], "qr_created", None, result)
     await mutation.remember(result)
     return result
@@ -153,27 +164,36 @@ async def assign(code: str, payload: Assignment, staff: Staff, key: Key, db: DB)
     aid = payload.activity_id
     if payload.new_activity is not None:
         point = payload.new_activity
-        if point.program_item_id is not None and not await db.scalar(text(
-            "SELECT id FROM program_items WHERE id=:id FOR KEY SHARE"), {"id": point.program_item_id}
+        if point.program_item_id is not None and not await db.scalar(
+            text("SELECT id FROM program_items WHERE id=:id FOR KEY SHARE"), {"id": point.program_item_id}
         ):
             raise denied(404, "program_not_found", "Запись программы не найдена.")
-        aid = await db.scalar(text("""
+        aid = await db.scalar(
+            text("""
             INSERT INTO activities(program_item_id,title,description,kind,reward)
             VALUES (:program_item_id,:title,:description,:kind,:reward) RETURNING id
-        """), point.model_dump())
-        await db.execute(text("""
+        """),
+            point.model_dump(),
+        )
+        await db.execute(
+            text("""
             INSERT INTO audit_log(actor_id,action,object_type,object_id,new_values)
             SELECT :actor,'activity_created','activity',id,to_jsonb(a) FROM activities a WHERE id=:id
-        """), {"actor": staff.id, "id": aid})
+        """),
+            {"actor": staff.id, "id": aid},
+        )
     elif not await db.scalar(text("SELECT id FROM activities WHERE id=:id FOR UPDATE"), {"id": aid}):
         raise denied(404, "activity_not_found", "Пункт не найден.")
     if await db.scalar(text("SELECT id FROM qr_codes WHERE activity_id=:id"), {"id": aid}):
         raise denied(409, "activity_has_qr", "Пункту уже назначен код.")
-    await db.execute(text("""
+    await db.execute(
+        text("""
         UPDATE qr_codes SET activity_id=:aid, assigned_at=clock_timestamp(), assigned_by=:actor, status='closed'
         WHERE id=:id
-    """), {"id": row["id"], "actor": staff.id, "aid": aid})
-    now = datetime.now(timezone.utc)
+    """),
+        {"id": row["id"], "actor": staff.id, "aid": aid},
+    )
+    now = datetime.now(UTC)
     result = view(await lookup(db, code), now)
     await audit(db, staff.id, row["id"], "qr_assigned", view(row, now), result)
     await mutation.remember(result)
@@ -185,13 +205,17 @@ async def window(db, staff, key, code, action, payload):
     if mutation.cached is not None:
         return mutation.cached
     row = await lookup(db, code, "FOR UPDATE OF q")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     before = view(row, now)
     if before.status == "free":
         raise denied(409, "free_qr", "Сначала назначьте код пункту.")
     start, end = before.starts_at, before.ends_at
     if action in ("qr_scheduled", "qr_rescheduled"):
-        valid = before.status == "scheduled" if action == "qr_rescheduled" else before.status in ("closed", "expired")
+        valid = (
+            before.status == "scheduled"
+            if action == "qr_rescheduled"
+            else before.status in ("closed", "expired")
+        )
         if not valid or payload.starts_at <= now:
             raise denied(409, "schedule_conflict", "Проверьте состояние окна и время начала.")
         status, start, end = "scheduled", payload.starts_at, payload.ends_at
@@ -204,9 +228,12 @@ async def window(db, staff, key, code, action, payload):
         if before.status != expected:
             raise denied(409, "window_conflict", "Состояние окна изменилось.")
         status, start, end = "closed", None, None
-    await db.execute(text("""
+    await db.execute(
+        text("""
         UPDATE qr_codes SET status=:status, starts_at=:start, ends_at=:end WHERE id=:id
-    """), {"status": status, "start": start, "end": end, "id": row["id"]})
+    """),
+        {"status": status, "start": start, "end": end, "id": row["id"]},
+    )
     result = view(await lookup(db, code), now)
     if action == "qr_started" and before.status == "scheduled":
         closed = before.model_copy(update={"status": "closed", "starts_at": None, "ends_at": None})
@@ -262,41 +289,86 @@ async def claim(code: str, request: Request, participant: Participant, key: Key,
     if mutation.cached is not None:
         params["previous_id"] = mutation.cached["transaction"]["id"]
         query += " AND id=:previous_id"
-    previous = (await db.execute(text(query + " ORDER BY (status='completed') DESC, id DESC LIMIT 1"),
-                                 params)).mappings().one_or_none()
+    previous = (
+        (await db.execute(text(query + " ORDER BY (status='completed') DESC, id DESC LIMIT 1"), params))
+        .mappings()
+        .one_or_none()
+    )
     if previous:
-        result = Claim(outcome="already_awarded" if previous["status"] == "completed" else "cancelled",
-                       transaction=HistoryEntry.model_validate(previous), balance=await total(db, uid))
+        result = Claim(
+            outcome="already_awarded" if previous["status"] == "completed" else "cancelled",
+            transaction=HistoryEntry.model_validate(previous),
+            balance=await total(db, uid),
+        )
         if mutation.cached is None:
             await mutation.remember(result)
         return result
     if status != "open":
-        raise denied(409, "window_" + status, {"scheduled": "Окно ещё не открыто.",
-                     "expired": "Время выдачи истекло.", "closed": "Выдача остановлена."}[status])
-    point = (await db.execute(text("""
+        raise denied(
+            409,
+            "window_" + status,
+            {
+                "scheduled": "Окно ещё не открыто.",
+                "expired": "Время выдачи истекло.",
+                "closed": "Выдача остановлена.",
+            }[status],
+        )
+    point = (
+        (
+            await db.execute(
+                text("""
         SELECT title,reward,kind,program_item_id FROM activities WHERE id=:aid FOR SHARE
-    """), params)).mappings().one()
+    """),
+                params,
+            )
+        )
+        .mappings()
+        .one()
+    )
     if point["kind"] == "npk" and point["program_item_id"] is not None:
-        same_section = await db.scalar(text("""
+        same_section = await db.scalar(
+            text("""
             SELECT EXISTS (SELECT 1 FROM point_transactions t JOIN activities a ON a.id=t.activity_id
             WHERE t.user_id=:uid AND a.kind='npk' AND a.program_item_id=:section)
-        """), {"uid": uid, "section": point["program_item_id"]})
+        """),
+            {"uid": uid, "section": point["program_item_id"]},
+        )
         if same_section:
             raise denied(409, "section_credited", "За участие в этой секции НПК уже начислялись баллы.")
-    last = await db.scalar(text("""
+    last = await db.scalar(
+        text("""
         SELECT max(created_at) FROM point_transactions WHERE user_id=:uid AND source='qr'
-    """), params)
+    """),
+        params,
+    )
     if last and received < last + timedelta(seconds=60):
         seconds = math.ceil((last + timedelta(seconds=60) - received).total_seconds())
-        raise HTTPException(429, {"code": "qr_cooldown", "message": "Подождите перед следующим QR.",
-                                 "retry_after": seconds}, headers={"Retry-After": str(seconds)})
-    params.update(qr=row["id"], title=point["title"], amount=point["reward"],
-                  starts=row["starts_at"], ends=row["ends_at"])
-    awarded = (await db.execute(text("""
+        raise HTTPException(
+            429,
+            {"code": "qr_cooldown", "message": "Подождите перед следующим QR.", "retry_after": seconds},
+            headers={"Retry-After": str(seconds)},
+        )
+    params.update(
+        qr=row["id"],
+        title=point["title"],
+        amount=point["reward"],
+        starts=row["starts_at"],
+        ends=row["ends_at"],
+    )
+    awarded = (
+        (
+            await db.execute(
+                text("""
         INSERT INTO point_transactions(user_id, activity_id, source, amount, activity_name_snapshot,
                                        qr_id, qr_starts_at, qr_ends_at, created_at)
         VALUES (:uid,:aid,'qr',:amount,:title,:qr,:starts,:ends,clock_timestamp()) RETURNING *
-    """), params)).mappings().one()
+    """),
+                params,
+            )
+        )
+        .mappings()
+        .one()
+    )
     entry = StaffEntry.model_validate(awarded)
     result = await finish(mutation, entry, uid, "qr_award", "QR claim", None)
     return Claim(outcome="awarded", transaction=HistoryEntry.model_validate(awarded), balance=result.balance)

@@ -12,7 +12,7 @@ from sqlalchemy import text
 from apps.api.posts import accepts_at
 from apps.bot.notices import deliver_one
 from packages.db.connection import create_engine
-from tests.integration.probe_auth import Client, ORIGIN, TOKEN
+from tests.integration.probe_auth import ORIGIN, TOKEN, Client
 from tests.integration.probe_awards import write
 from tests.integration.probe_server import serve
 
@@ -29,9 +29,11 @@ async def prepare():
                 assert await accepts_at(db, end - timedelta(microseconds=1))
                 assert not await accepts_at(db, end)
             await db.execute(text("DELETE FROM post_windows"))
-            await db.execute(text("""
+            await db.execute(
+                text("""
                 INSERT INTO post_windows(starts_at,ends_at) VALUES(now()-interval '1 hour',now()+interval '1 hour')
-            """))
+            """)
+            )
     finally:
         await engine.dispose()
 
@@ -55,7 +57,12 @@ async def notices():
         bot.send_message.side_effect = TimeoutError()
         assert await deliver_one(engine, bot)
         async with engine.begin() as db:
-            assert await db.scalar(text("SELECT count(*) FROM post_notices WHERE attempts=1 AND finished_at IS NULL")) == 1
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM post_notices WHERE attempts=1 AND finished_at IS NULL")
+                )
+                == 1
+            )
             await db.execute(text("UPDATE post_notices SET next_attempt=now() WHERE attempts=1"))
         bot.send_message.side_effect = None
         for _ in range(count):
@@ -79,13 +86,18 @@ def verify():
         user.call("/staff/posts", 403)
 
         def submit(client, kind, num, **extra):
-            return write(client, "/me/posts", {"kind": kind, "url": f"https://vk.com/{kind}-12_{num}", **extra})
+            return write(
+                client, "/me/posts", {"kind": kind, "url": f"https://vk.com/{kind}-12_{num}", **extra}
+            )
 
         def approve(client, post, status=200, key=None):
             return write(client, f"/staff/posts/{post['id']}/decision", {"decision": "approve"}, status, key)
 
-        for url in ("https://example.org/clip-12_1", "https://vk.com/story-12_1",
-                    "https://vk.com/clip-12_1?z=clip-12_2"):
+        for url in (
+            "https://example.org/clip-12_1",
+            "https://vk.com/story-12_1",
+            "https://vk.com/clip-12_1?z=clip-12_2",
+        ):
             write(user, "/me/posts", {"kind": "clip", "url": url}, 422)
         stories = [submit(user, "story", n) for n in range(1, 7)]
         assert user.call("/me/balance")["balance"] == 0
@@ -114,15 +126,22 @@ def verify():
         corrected = submit(user, "clip", 3, previous_id=clip["id"])
         reject = f"/staff/posts/{corrected['id']}/decision"
         write(admin, reject, {"decision": "reject"}, 422)
-        assert write(admin, reject, {"decision": "reject", "reason": "Missing tag"}, 200)["status"] == "rejected"
+        assert (
+            write(admin, reject, {"decision": "reject", "reason": "Missing tag"}, 200)["status"] == "rejected"
+        )
         final = submit(user, "clip", 3, previous_id=corrected["id"])
         asyncio.run(close_window())
         write(user, "/me/posts", {"kind": "clip", "url": final["url"], "previous_id": corrected["id"]}, 409)
         assert approve(org, final)["status"] == "approved"
         history = user.call("/me/history")
         assert len(history) == 11
-        assert history == user.call("/me/history?limit=3") + user.call(f"/me/history?before_id={history[2]['id']}")
-        assert sum(h["amount"] for h in history if h["status"] == "completed") == user.call("/me/balance")["balance"]
+        assert history == user.call("/me/history?limit=3") + user.call(
+            f"/me/history?before_id={history[2]['id']}"
+        )
+        assert (
+            sum(h["amount"] for h in history if h["status"] == "completed")
+            == user.call("/me/balance")["balance"]
+        )
         assert next(h for h in history if h["id"] == entry["id"])["cancel_reason"] == "Correction"
         assert not org.call("/staff/posts")
     asyncio.run(notices())
