@@ -39,9 +39,9 @@ class Client:
         self.browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(self.jar))
         self.csrf = ""
 
-    def call(self, path, status=200, data=None, **headers):
+    def call(self, path, status=200, data=None, *, method=None, **headers):
         request = Request(self.server + "/api/v1" + path,
-                          data=None if data is None else json.dumps(data).encode(),
+                          method=method, data=None if data is None else json.dumps(data).encode(),
                           headers={"Content-Type": "application/json", "Origin": ORIGIN,
                                    "X-CSRF-Token": self.csrf, **headers})
         try:
