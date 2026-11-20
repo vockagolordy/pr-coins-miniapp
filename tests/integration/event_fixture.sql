@@ -14,6 +14,10 @@ WITH events AS (
 INSERT INTO audit_log(action,object_type,object_id,user_log_id,new_values)
 SELECT 'role_assigned','user',user_id,id,details FROM events;
 
+INSERT INTO post_windows(starts_at,ends_at) VALUES
+    ('2026-11-28 10:00+03','2026-11-28 17:00+03'),
+    ('2026-11-29 10:00+03','2026-11-29 14:00+03'),
+    ('2026-12-01 11:00+03','2026-12-01 14:00+03');
 INSERT INTO program_items(title,description,location,speaker,starts_at,ends_at) VALUES
     ('Демо: PR-кампания','Разбор учебного проекта','Зал А','Тестовый спикер',
     '2026-11-28 10:00+03','2026-11-28 10:45+03'),

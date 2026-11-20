@@ -1,0 +1,133 @@
+"""Exercise publication moderation on a fresh event fixture."""
+
+import asyncio
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+from sqlalchemy import text
+
+from apps.api.posts import accepts_at
+from apps.bot.notices import deliver_one
+from packages.db.connection import create_engine
+from tests.integration.probe_auth import Client, ORIGIN, TOKEN
+from tests.integration.probe_awards import write
+from tests.integration.probe_server import serve
+
+
+async def prepare():
+    engine = create_engine()
+    try:
+        async with engine.begin() as db:
+            windows = (await db.execute(text("SELECT starts_at,ends_at FROM post_windows"))).all()
+            assert len(windows) == 3
+            for start, end in windows:
+                assert not await accepts_at(db, start - timedelta(microseconds=1))
+                assert await accepts_at(db, start)
+                assert await accepts_at(db, end - timedelta(microseconds=1))
+                assert not await accepts_at(db, end)
+            await db.execute(text("DELETE FROM post_windows"))
+            await db.execute(text("""
+                INSERT INTO post_windows(starts_at,ends_at) VALUES(now()-interval '1 hour',now()+interval '1 hour')
+            """))
+    finally:
+        await engine.dispose()
+
+
+async def close_window():
+    engine = create_engine()
+    try:
+        async with engine.begin() as db:
+            await db.execute(text("DELETE FROM post_windows"))
+    finally:
+        await engine.dispose()
+
+
+async def notices():
+    engine = create_engine()
+    bot = AsyncMock()
+    try:
+        async with engine.connect() as db:
+            count = await db.scalar(text("SELECT count(*) FROM post_notices"))
+        assert count == 13, count
+        bot.send_message.side_effect = TimeoutError()
+        assert await deliver_one(engine, bot)
+        async with engine.begin() as db:
+            assert await db.scalar(text("SELECT count(*) FROM post_notices WHERE attempts=1 AND finished_at IS NULL")) == 1
+            await db.execute(text("UPDATE post_notices SET next_attempt=now() WHERE attempts=1"))
+        bot.send_message.side_effect = None
+        for _ in range(count):
+            assert await deliver_one(engine, bot)
+        assert not await deliver_one(engine, bot)
+        async with engine.connect() as db:
+            assert await db.scalar(text("SELECT count(*) FROM post_notices WHERE delivered")) == count
+    finally:
+        await engine.dispose()
+
+
+def verify():
+    asyncio.run(prepare())
+    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+        admin, org, vol, user, other = [Client(server) for _ in range(5)]
+        for client, uid in zip((admin, org, vol, user), range(990001, 990005)):
+            client.login(uid)
+        other.login(990005)
+        other.call("/me/registration", data={"full_name": "Second Participant"})
+        vol.call("/staff/posts", 403)
+        user.call("/staff/posts", 403)
+
+        def submit(client, kind, num, **extra):
+            return write(client, "/me/posts", {"kind": kind, "url": f"https://vk.com/{kind}-12_{num}", **extra})
+
+        def approve(client, post, status=200, key=None):
+            return write(client, f"/staff/posts/{post['id']}/decision", {"decision": "approve"}, status, key)
+
+        for url in ("https://example.org/clip-12_1", "https://vk.com/story-12_1",
+                    "https://vk.com/clip-12_1?z=clip-12_2"):
+            write(user, "/me/posts", {"kind": "clip", "url": url}, 422)
+        stories = [submit(user, "story", n) for n in range(1, 7)]
+        assert user.call("/me/balance")["balance"] == 0
+        assert len(user.call("/me/history")) == 6 and len(admin.call("/staff/posts")) == 6
+        for p in stories[:4]:
+            assert approve(org, p)["status"] == "approved"
+        with ThreadPoolExecutor() as pool:
+            results = list(pool.map(approve, (admin, org), stories[4:]))
+        assert sorted(p["status"] for p in results) == ["approved", "rejected"]
+        first = submit(user, "clip", 1)
+        alias = submit(other, "clip", 1, url="https://m.vk.com/clips-12?z=clip-12_1%2Fpl_1")
+        with ThreadPoolExecutor() as pool:
+            results = list(pool.map(approve, (admin, org), (first, alias)))
+        assert sorted(p["status"] for p in results) == ["approved", "duplicate"]
+        clip = submit(user, "clip", 2)
+        with ThreadPoolExecutor() as pool:
+            results = list(pool.map(lambda c: approve(c, clip, (200, 409)), (org, admin)))
+        assert sum("detail" in result for result in results) == 1
+        assert next(r for r in results if "detail" in r)["detail"]["post"]["status"] == "approved"
+        clip = submit(user, "clip", 3)
+        key = uuid4().hex
+        assert approve(admin, clip, key=key) == approve(admin, clip, key=key)
+        entry = next(h for h in user.call("/me/history") if h["post_request_id"] == clip["id"])
+        write(org, f"/staff/transactions/{entry['id']}/cancel", {"reason": "Correction"}, 200)
+        approve(admin, clip, 409)
+        corrected = submit(user, "clip", 3, previous_id=clip["id"])
+        reject = f"/staff/posts/{corrected['id']}/decision"
+        write(admin, reject, {"decision": "reject"}, 422)
+        assert write(admin, reject, {"decision": "reject", "reason": "Missing tag"}, 200)["status"] == "rejected"
+        final = submit(user, "clip", 3, previous_id=corrected["id"])
+        asyncio.run(close_window())
+        write(user, "/me/posts", {"kind": "clip", "url": final["url"], "previous_id": corrected["id"]}, 409)
+        assert approve(org, final)["status"] == "approved"
+        history = user.call("/me/history")
+        assert len(history) == 11
+        assert history == user.call("/me/history?limit=3") + user.call(f"/me/history?before_id={history[2]['id']}")
+        assert sum(h["amount"] for h in history if h["status"] == "completed") == user.call("/me/balance")["balance"]
+        assert next(h for h in history if h["id"] == entry["id"])["cancel_reason"] == "Correction"
+        assert not org.call("/staff/posts")
+    asyncio.run(notices())
+    print("Publication windows, concurrent decisions, ledger history and bot notification retries verified.")
+
+
+if __name__ == "__main__":
+    verify()

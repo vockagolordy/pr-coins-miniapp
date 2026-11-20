@@ -1,10 +1,14 @@
 import asyncio
 import os
+from contextlib import suppress
 from urllib.parse import urlsplit
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+
+from apps.bot.notices import deliver_notices
+from packages.db.connection import create_engine
 
 
 def create_dispatcher(app_url: str) -> Dispatcher:
@@ -26,7 +30,15 @@ def create_dispatcher(app_url: str) -> Dispatcher:
 async def main():
     dispatcher = create_dispatcher(os.environ["MINI_APP_URL"])
     async with Bot(os.environ["BOT_TOKEN"]) as bot:
-        await dispatcher.start_polling(bot, close_bot_session=False)
+        engine = create_engine()
+        notices = asyncio.create_task(deliver_notices(engine, bot))
+        try:
+            await dispatcher.start_polling(bot, close_bot_session=False)
+        finally:
+            notices.cancel()
+            with suppress(asyncio.CancelledError):
+                await notices
+            await engine.dispose()
 
 
 if __name__ == "__main__":

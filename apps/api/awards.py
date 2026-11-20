@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api.auth import DB, Profile, denied, registered_roles
 from apps.api.idempotency import Key, begin_mutation
-from packages.db.ledger import record_user_action
+from packages.db.ledger import queue_post_notice, record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Awards"])
 Staff = Annotated[Profile, Depends(registered_roles("organizer", "admin"))]
@@ -56,6 +56,19 @@ class StaffEntry(HistoryEntry):
     cancelled_by: int | None
 
 
+class PersonalHistoryRow(HistoryEntry):
+    status: Literal["completed", "cancelled", "pending", "rejected", "duplicate"]
+    kind: Literal["clip", "story"] | None
+    url: str | None
+    previous_id: int | None
+
+
+class StaffHistoryRow(PersonalHistoryRow):
+    user_id: int
+    author_id: int | None
+    cancelled_by: int | None
+
+
 class AwardResult(BaseModel):
     transaction: StaffEntry
     balance: int
@@ -79,7 +92,19 @@ async def total(db, user_id):
 
 
 async def history(db, user_id, before_id, limit):
-    query = "SELECT * FROM point_transactions WHERE user_id=:uid"
+    query = """
+        SELECT * FROM (
+            SELECT id,source,status,amount,activity_id,activity_name_snapshot,post_request_id,reason,
+                   created_at,cancelled_at,cancel_reason,user_id,author_id,cancelled_by,
+                   NULL::text AS kind,NULL::text AS url,NULL::bigint AS previous_id
+            FROM point_transactions WHERE user_id=:uid AND source <> 'post'
+            UNION ALL
+            SELECT history_id,'post',CASE status WHEN 'approved' THEN 'completed' ELSE status END,
+                   reward,NULL,NULL,id,reason,submitted_at,cancelled_at,cancel_reason,user_id,
+                   reviewed_by,cancelled_by,kind,url,previous_id
+            FROM post_requests WHERE user_id=:uid
+        ) entries WHERE true
+    """
     if before_id is not None:
         query += " AND id < :cursor"
     rows = await db.execute(text(query + " ORDER BY id DESC LIMIT :limit"),
@@ -107,12 +132,12 @@ async def balance(profile: Participant, db: DB):
     return {"balance": await total(db, profile.id)}
 
 
-@router.get("/me/history", response_model=list[HistoryEntry])
+@router.get("/me/history", response_model=list[PersonalHistoryRow])
 async def personal_history(profile: Participant, db: DB, before_id: Cursor = None, limit: Limit = 50):
     return await history(db, profile.id, before_id, limit)
 
 
-@router.get("/staff/participants/{user_id}/history", response_model=list[StaffEntry])
+@router.get("/staff/participants/{user_id}/history", response_model=list[StaffHistoryRow])
 async def participant_history(user_id: PathID, staff: Staff, db: DB, before_id: Cursor = None, limit: Limit = 50):
     await participant_row(db, user_id)
     return await history(db, user_id, before_id, limit)
@@ -164,6 +189,7 @@ async def cancel(transaction_id: PathID, payload: Cancellation, staff: Staff, ke
         """), dict(params, post_id=before.post_request_id))
         if updated is None:
             raise denied(409, "post_state_conflict", "Проверьте состояние связанной заявки.")
+        await queue_post_notice(db, updated, uid, "cancelled", f"Начисление аннулировано. {payload.reason}")
     row = (await db.execute(text("""
         UPDATE point_transactions SET status='cancelled', cancelled_at=now(), cancelled_by=:actor, cancel_reason=:reason
         WHERE id=:id RETURNING *
