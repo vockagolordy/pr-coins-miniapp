@@ -50,7 +50,8 @@ class Client:
             response = exc
         with response:
             body = json.load(response)
-            assert response.status == status, (path, response.status, body)
+            expected = status if isinstance(status, tuple) else (status,)
+            assert response.status in expected, (path, response.status, body)
             if csrf := response.headers.get("X-CSRF-Token"):
                 self.csrf = csrf
             return body

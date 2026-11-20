@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api.auth import router as auth_router
+from apps.api.awards import router as awards_router
 from apps.api.local_sessions import router
 from apps.api.program import router as program_router
 from packages.db.connection import create_engine
@@ -31,6 +32,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Пиар-коины", lifespan=lifespan)
 app.include_router(auth_router)
+app.include_router(awards_router)
 app.include_router(program_router)
 if os.getenv("ENABLE_LOCAL_SESSIONS", "0") == "1":
     if os.getenv("APP_ENV") != "local-test":

@@ -167,15 +167,6 @@ async def logout(request: Request, response: Response, profile: Current, db: DB)
     return {"status": "logged_out"}
 
 
-@router.get("/me/balance")
-async def balance(profile: Annotated[Profile, Depends(registered_roles("participant"))], db: DB):
-    amount = await db.scalar(text("""
-        SELECT coalesce(sum(amount), 0) FROM point_transactions
-        WHERE user_id=:uid AND status='completed'
-    """), {"uid": profile.id})
-    return {"balance": int(amount)}
-
-
 @router.get("/staff/participants/{user_id}", response_model=Profile)
 async def participant(user_id: Annotated[int, Path(gt=0, lt=2**63)], staff: Annotated[Profile, Depends(registered_roles("admin", "organizer"))],
                       db: DB):

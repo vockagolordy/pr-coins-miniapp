@@ -1,9 +1,7 @@
-import hashlib
-import json
 from datetime import timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Path
+from fastapi import APIRouter, Depends, Path
 from pydantic import (
     AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints,
     ValidationError, field_serializer, model_validator,
@@ -12,11 +10,13 @@ from sqlalchemy import text
 
 from apps.api.auth import DB, Profile, denied, registered_roles
 
+from apps.api.idempotency import Key, begin_mutation
+
 router = APIRouter(prefix="/api/v1", tags=["Program"])
 Staff = Annotated[Profile, Depends(registered_roles("admin", "organizer"))]
 Reader = Annotated[Profile, Depends(registered_roles("participant", "organizer", "admin"))]
 RecordID = Annotated[int, Path(gt=0, lt=2**63)]
-Key = Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=128)]
+
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=250, pattern=r"^[^\x00]+$")]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000, pattern=r"^[^\x00]+$")]
 
@@ -125,18 +125,9 @@ async def save(db, actor, key, payload, *, is_point, record_id=None):
     changes = payload.model_dump(exclude_unset=True)
     if not changes:
         raise denied(422, "empty_change", "Укажите хотя бы одно поле.")
-    fingerprint = json.dumps([record_id, payload.model_dump(mode="json", exclude_unset=True)], sort_keys=True)
-    params = {"actor": actor.id, "action": action, "key": key,
-              "digest": hashlib.sha256(fingerprint.encode()).digest()}
-    await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:lock,0))"),
-                     {"lock": json.dumps([actor.id, action, key])})
-    cached = (await db.execute(text("""
-        SELECT request_hash,result FROM idempotency_keys WHERE user_id=:actor AND action=:action AND key=:key
-    """), params)).mappings().one_or_none()
-    if cached:
-        if cached["request_hash"] != params["digest"]:
-            raise denied(409, "key_reused", "Ключ повтора уже использован для другого запроса.")
-        return cached["result"]
+    mutation = await begin_mutation(db, actor.id, action, key, record_id, payload)
+    if mutation.cached is not None:
+        return mutation.cached
 
     before = None
     if record_id is None:
@@ -164,16 +155,13 @@ async def save(db, actor, key, payload, *, is_point, record_id=None):
         statement = f"UPDATE {table} SET {assignments} WHERE id=:id RETURNING *"
     row = (await db.execute(text(statement), values)).mappings().one()
     after = point_record(row) if is_point else ProgramRecord.model_validate(row)
-    params.update(id=after.id, kind="activity" if is_point else "program_item",
+    params = dict(actor=actor.id, action=action, id=after.id, kind="activity" if is_point else "program_item",
                   old=before.model_dump_json() if before else None, result=after.model_dump_json())
     await db.execute(text("""
         INSERT INTO audit_log(actor_id,action,object_type,object_id,old_values,new_values)
         VALUES (:actor,:action,:kind,:id,CAST(:old AS jsonb),CAST(:result AS jsonb))
     """), params)
-    await db.execute(text("""
-        INSERT INTO idempotency_keys(user_id,action,key,request_hash,result)
-        VALUES (:actor,:action,:key,:digest,CAST(:result AS jsonb))
-    """), params)
+    await mutation.remember(after)
     return after
 
 
