@@ -17,7 +17,7 @@ def link(role):
     check = "\n".join(f"{k}={fields[k]}" for k in sorted(fields))
     key = hmac.digest(b"WebAppData", os.environ["PRCOINS_REVIEW_KEY"].encode(), hashlib.sha256)
     fields["hash"] = hmac.digest(key, check.encode(), hashlib.sha256).hex()
-    return "http://127.0.0.1:5173/?telegram&qr=demo#" + urlencode({"demoData": urlencode(fields)})
+    return "http://127.0.0.1:5173/?telegram&qr=demo-visit#" + urlencode({"demoData": urlencode(fields)})
 
 
 if __name__ == "__main__":

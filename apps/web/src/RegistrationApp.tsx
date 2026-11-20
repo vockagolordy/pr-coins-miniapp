@@ -4,6 +4,9 @@ import { api, ApiError, launchData, post, qrEntry, session } from './session'
 import styles from './App.module.css'
 import { Program } from './Program'
 import { StaffAwards, Wallet } from './Awards'
+import { Scanner } from './Scanner'
+import { QrDesk } from './QrDesk'
+import { entryCode, validCode } from './qr'
 
 type Session = Awaited<ReturnType<typeof session>>
 const bot = import.meta.env.VITE_BOT_USERNAME
@@ -23,9 +26,11 @@ export function RegistrationApp() {
   const profile = current?.profile
   const staff = profile?.role === 'admin' || profile?.role === 'organizer'
   const menu = profile?.registered_at ? menus[profile.role] : []
-  const active = menu.find(key => key === hash) ?? menu[0]
-  const denied = Boolean(hash && !hash.includes('=') && !menu.some(key => key === hash))
-  const qrPoint = qrEntry && !rescan && profile?.role === 'participant' && !hash
+  const scanRoute = hash.startsWith('scan/') && profile?.role === 'participant'
+  const active = scanRoute ? 'scan' : menu.find(key => key === hash) ?? menu[0]
+  const denied = Boolean(hash && !scanRoute && !hash.includes('=') && !menu.some(key => key === hash))
+  const launchCode = entryCode()
+  const qrPoint = launchCode !== null && !rescan && profile?.role === 'participant' && !hash
 
   useEffect(() => {
     const change = () => {
@@ -108,7 +113,8 @@ export function RegistrationApp() {
       {phase === 'error' && <button onClick={() => retry(n => n + 1)}>Проверить связь</button>}
       {phase === 'guest' && <><h1>Вход через Telegram</h1>
         <p>{qrEntry ? 'Для получения баллов зарегистрируйтесь, затем повторно отсканируйте QR-код.' : 'Откройте Mini App из личного чата с ботом форума.'}</p>
-        {botLink && <a href={botLink}>Открыть бота</a>}</>}
+        {botLink && <><a href={botLink + '?start=register'}>Открыть бота</a>
+          {launchCode && validCode(launchCode) && <a href={botLink + '?startapp=qr_' + launchCode}>Открыть пункт в Telegram</a>}</>}</>}
       {error && <p role="alert">{error}</p>}
       {phase === 'ready' && profile && !profile.registered_at && <>
         <h1>Регистрация</h1><p>{qrEntry ? 'Чтобы получить баллы, зарегистрируйтесь и повторно отсканируйте QR-код.' : 'Укажите ФИО для участия в форуме.'}</p>
@@ -124,7 +130,9 @@ export function RegistrationApp() {
         {rescan && <p role="status">Регистрация завершена. Если вы пришли по QR, повторно отсканируйте код у волонтёра.</p>}
         {denied && <p role="alert">Этот раздел недоступен.</p>}
         <h1>{qrPoint ? 'Пункт выдачи' : sections[active][0]}</h1>
-        {qrPoint ? <p>Переход по QR получен. Выдача баллов будет доступна после подключения пунктов.</p>
+        {qrPoint || active === 'scan' ? <Scanner key={qrPoint ? launchCode : hash}
+          code={qrPoint ? launchCode : scanRoute ? hash.slice(5) : null} userId={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
+          : active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? <QrDesk staff={staff} actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
           : active === 'wallet' ? <Wallet profile={profile} onExpired={reauthenticate} />
           : active === 'overview' && staff ? <StaffAwards actorId={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
           : active === 'program' || (active === 'points' && staff) ? <Program key={active} view={active} staff={staff} csrf={current.csrf} onExpired={reauthenticate} />

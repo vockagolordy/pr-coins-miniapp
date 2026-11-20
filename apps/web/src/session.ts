@@ -10,6 +10,9 @@ export interface Profile {
 interface WebApp {
   initData: string
   ready(): void
+  isVersionAtLeast?(version: string): boolean
+  showScanQrPopup?(params: { text: string }, callback: (value: string) => boolean): void
+  closeScanQrPopup?(): void
 }
 declare global {
   interface Window { Telegram?: { WebApp?: WebApp } }
@@ -24,7 +27,8 @@ async function loadLaunchData() {
   if (demo && new URLSearchParams(location.search).has('telegram')) {
     return initialHash.get('demoData') ?? ''
   }
-  if (!window.Telegram?.WebApp && initialHash.has('tgWebAppData')) {
+  if (initialHash.has('tgWebAppData')) sessionStorage.setItem('prcoins.telegram.launch', '1')
+  if (!window.Telegram?.WebApp && sessionStorage.getItem('prcoins.telegram.launch') === '1') {
     await new Promise<void>((resolve, reject) => {
       const script = document.createElement('script')
       script.src = 'https://telegram.org/js/telegram-web-app.js'
@@ -47,7 +51,7 @@ export const qrEntry = new URLSearchParams(location.search).has('qr')
   || new URLSearchParams(location.search).get('tgWebAppStartParam')?.startsWith('qr_') === true
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, message: string, public retryAfter?: number) { super(message) }
 }
 
 export async function api(path: string, options: RequestInit = {}) {
@@ -57,7 +61,7 @@ export async function api(path: string, options: RequestInit = {}) {
   })
   if (!result.ok) {
     const body = await result.json().catch(() => null)
-    throw new ApiError(result.status, body?.detail?.message ?? 'Не удалось выполнить запрос.')
+    throw new ApiError(result.status, body?.detail?.message ?? 'Не удалось выполнить запрос.', body?.detail?.retry_after)
   }
   return result
 }

@@ -105,4 +105,4 @@ function App() {
       aria-current={key === active ? 'page' : undefined}>{sections[key][0]}</a>)}</nav>}
   </div>
 }
-createRoot(document.getElementById('root')!).render(local && !new URLSearchParams(location.search).has('telegram') ? <App /> : <RegistrationApp />)
+createRoot(document.getElementById('root')!).render(local && !new URLSearchParams(location.search).has('telegram') && !new URLSearchParams(location.search).has('qr') ? <App /> : <RegistrationApp />)

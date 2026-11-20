@@ -5,6 +5,8 @@ export const sections = {
   program: ['Программа', 'Здесь появится расписание форума.'],
   top: ['Топ-10', 'Здесь появятся места и баллы участников.'],
   help: ['Помощь', 'На мероприятии с вопросами о получении баллов можно обратиться к волонтёру.'],
+  scan: ['Сканер', 'Открыть QR пункта выдачи.'],
+  qr: ['QR-коды', 'Коды и окна выдачи.'],
   points: ['Пункты', 'Здесь появятся пункты выдачи и QR для показа.'],
   overview: ['Обзор', 'Здесь будут доступны служебные действия.'],
   posts: ['Заявки', 'Здесь появятся публикации для проверки.'],
@@ -12,8 +14,8 @@ export const sections = {
   operations: ['Операции', 'Здесь появится список операций с баллами.'],
 }
 type Section = keyof typeof sections
-const staff: Section[] = ['overview', 'program', 'points', 'posts', 'ranking']
+const staff: Section[] = ['overview', 'program', 'points', 'qr', 'posts', 'ranking']
 export const menus: Record<Role, Section[]> = {
-  participant: ['wallet', 'program', 'top', 'help'], volunteer: ['points'],
+  participant: ['wallet', 'scan', 'program', 'top', 'help'], volunteer: ['points'],
   organizer: staff, admin: [...staff, 'operations'],
 }
