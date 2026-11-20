@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { menus, roles, sections } from './navigation'
 import { api, ApiError, launchData, post, qrEntry, session } from './session'
 import styles from './App.module.css'
+import { Program } from './Program'
 
 type Session = Awaited<ReturnType<typeof session>>
 const bot = import.meta.env.VITE_BOT_USERNAME
@@ -20,7 +21,9 @@ export function RegistrationApp() {
   const [points, setPoints] = useState<number | null>(null)
   const [balanceError, setBalanceError] = useState('')
   const [refresh, setRefresh] = useState(0)
+  const reauthenticate = useCallback(() => retry(n => n + 1), [])
   const profile = current?.profile
+  const staff = profile?.role === 'admin' || profile?.role === 'organizer'
   const menu = profile?.registered_at ? menus[profile.role] : []
   const active = menu.find(key => key === hash) ?? menu[0]
   const denied = Boolean(hash && !hash.includes('=') && !menu.some(key => key === hash))
@@ -141,6 +144,7 @@ export function RegistrationApp() {
         {qrPoint ? <p>Переход по QR получен. Выдача баллов будет доступна после подключения пунктов.</p>
           : active === 'wallet' ? <div className={styles.balance}>{points === null ? balanceError || 'Загружаем баланс…' : <>Ваш баланс <strong>{points}</strong> коинов</>}
             {balanceError && <button onClick={() => setRefresh(n => n + 1)}>Повторить</button>}</div>
+          : active === 'program' || (active === 'points' && staff) ? <Program key={active} view={active} staff={staff} csrf={current.csrf} onExpired={reauthenticate} />
           : <p>{sections[active][1]}</p>}
       </>}
     </main>

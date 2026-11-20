@@ -12,7 +12,7 @@ export const sections = {
   operations: ['Операции', 'Здесь появится список операций с баллами.'],
 }
 type Section = keyof typeof sections
-const staff: Section[] = ['overview', 'points', 'posts', 'ranking']
+const staff: Section[] = ['overview', 'program', 'points', 'posts', 'ranking']
 export const menus: Record<Role, Section[]> = {
   participant: ['wallet', 'program', 'top', 'help'], volunteer: ['points'],
   organizer: staff, admin: [...staff, 'operations'],
