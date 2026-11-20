@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from apps.api.auth import router as auth_router
 from apps.api.local_sessions import router
 from packages.db.connection import create_engine
 
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Пиар-коины", lifespan=lifespan)
+app.include_router(auth_router)
 if os.getenv("ENABLE_LOCAL_SESSIONS", "0") == "1":
     if os.getenv("APP_ENV") != "local-test":
         raise RuntimeError("Local sessions require APP_ENV=local-test")
