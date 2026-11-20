@@ -8,7 +8,17 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import text
 
 from apps.api.auth import DB, denied
-from apps.api.awards import ID, Cursor, Limit, Participant, PathID, Reason, Staff, participant_row
+from apps.api.awards import (
+    ID,
+    Cursor,
+    Limit,
+    Participant,
+    PathID,
+    Reason,
+    Staff,
+    participant_row,
+    require_unblocked,
+)
 from apps.api.idempotency import Key, begin_mutation
 from packages.db.ledger import queue_post_notice, record_user_action
 
@@ -105,6 +115,7 @@ async def submit(payload: Submission, request: Request, profile: Participant, ke
     mutation = await begin_mutation(db, profile.id, "submit_post", key, None, payload)
     if mutation.cached is not None:
         return mutation.cached
+    require_unblocked(await participant_row(db, profile.id, lock=True))
     params = dict(
         payload.model_dump(),
         uid=profile.id,
@@ -171,7 +182,7 @@ async def decide(post_id: PathID, payload: Decision, staff: Staff, key: Key, db:
     uid = await db.scalar(text("SELECT user_id FROM post_requests WHERE id=:id"), params)
     if uid is None:
         raise denied(404, "post_not_found", "Заявка не найдена.")
-    await participant_row(db, uid, lock=True)
+    recipient = await participant_row(db, uid, lock=True)
     row = (
         (await db.execute(text("SELECT * FROM post_requests WHERE id=:id FOR UPDATE"), params))
         .mappings()
@@ -190,6 +201,7 @@ async def decide(post_id: PathID, payload: Decision, staff: Staff, key: Key, db:
     status, reason = "rejected", payload.reason
     tid = None
     if payload.decision == "approve":
+        require_unblocked(recipient)
         params.update(publication=before.publication_key, uid=uid)
         await db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:publication,1))"), params)
         if await db.scalar(

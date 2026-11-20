@@ -18,6 +18,7 @@ from apps.api.local_sessions import router
 from apps.api.posts import router as posts_router
 from apps.api.program import router as program_router
 from apps.api.qr import router as qr_router
+from apps.api.ranking import router as ranking_router
 from packages.db.connection import create_engine
 
 
@@ -38,6 +39,7 @@ app.include_router(awards_router)
 app.include_router(program_router)
 app.include_router(qr_router)
 app.include_router(posts_router)
+app.include_router(ranking_router)
 if os.getenv("ENABLE_LOCAL_SESSIONS", "0") == "1":
     if os.getenv("APP_ENV") != "local-test":
         raise RuntimeError("Local sessions require APP_ENV=local-test")

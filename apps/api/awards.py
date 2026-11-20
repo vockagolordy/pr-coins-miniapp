@@ -76,7 +76,7 @@ class AwardResult(BaseModel):
 
 
 async def participant_row(db, user_id, *, lock=False):
-    statement = "SELECT role, registered_at FROM users WHERE id=:uid"
+    statement = "SELECT role, registered_at, blocked FROM users WHERE id=:uid"
     if lock:
         statement += " FOR UPDATE"
     row = (await db.execute(text(statement), {"uid": user_id})).mappings().one_or_none()
@@ -84,6 +84,15 @@ async def participant_row(db, user_id, *, lock=False):
         raise denied(404, "participant_not_found", "Участник не найден.")
     if not row["registered_at"]:
         raise denied(409, "registration_required", "Участник ещё не завершил регистрацию.")
+
+    return row
+
+
+def require_unblocked(row):
+    if row["blocked"]:
+        raise denied(
+            409, "participant_blocked", "Участник заблокирован. Новые заявки и начисления недоступны."
+        )
 
 
 async def total(db, user_id):
@@ -162,7 +171,7 @@ async def issue(payload: ManualAward, staff: Staff, key: Key, db: DB):
     mutation = await begin_mutation(db, staff.id, "manual_award", key, None, payload)
     if mutation.cached is not None:
         return mutation.cached
-    await participant_row(db, payload.user_id, lock=True)
+    require_unblocked(await participant_row(db, payload.user_id, lock=True))
     params = dict(payload.model_dump(), actor=staff.id, snapshot=None)
     if payload.activity_id is not None:
         params["snapshot"] = await db.scalar(

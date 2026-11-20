@@ -12,7 +12,16 @@ from pydantic import AwareDatetime, BaseModel, Field, field_serializer, model_va
 from sqlalchemy import text
 
 from apps.api.auth import DB, Profile, denied, registered_roles
-from apps.api.awards import HistoryEntry, Participant, Staff, StaffEntry, finish, participant_row, total
+from apps.api.awards import (
+    HistoryEntry,
+    Participant,
+    Staff,
+    StaffEntry,
+    finish,
+    participant_row,
+    require_unblocked,
+    total,
+)
 from apps.api.idempotency import Key, begin_mutation
 from apps.api.program import Fields, PointFields
 
@@ -278,7 +287,7 @@ async def preview(code: str, request: Request, participant: Participant, db: DB)
 async def claim(code: str, request: Request, participant: Participant, key: Key, db: DB):
     uid = participant.id
     mutation = await begin_mutation(db, uid, "qr_award", key, code, Fields())
-    await participant_row(db, uid, lock=True)
+    recipient = await participant_row(db, uid, lock=True)
     row = await lookup(db, code, "FOR SHARE OF q")
     received = request.state.received_at
     status = state(row, received)
@@ -303,6 +312,7 @@ async def claim(code: str, request: Request, participant: Participant, key: Key,
         if mutation.cached is None:
             await mutation.remember(result)
         return result
+    require_unblocked(recipient)
     if status != "open":
         raise denied(
             409,
