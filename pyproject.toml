@@ -9,4 +9,5 @@ dependencies = [
     "asyncpg>=0.31,<1",
     "alembic>=1.15,<2",
     "aiogram>=3,<4",
+    "segno>=1.6,<2",
 ]
