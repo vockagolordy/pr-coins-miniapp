@@ -14,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from apps.api.auth import router as auth_router
 from apps.api.awards import router as awards_router
+from apps.api.finals import router as finals_router
 from apps.api.local_sessions import router
 from apps.api.posts import router as posts_router
 from apps.api.program import router as program_router
@@ -40,6 +41,7 @@ app.include_router(program_router)
 app.include_router(qr_router)
 app.include_router(posts_router)
 app.include_router(ranking_router)
+app.include_router(finals_router)
 if os.getenv("ENABLE_LOCAL_SESSIONS", "0") == "1":
     if os.getenv("APP_ENV") != "local-test":
         raise RuntimeError("Local sessions require APP_ENV=local-test")

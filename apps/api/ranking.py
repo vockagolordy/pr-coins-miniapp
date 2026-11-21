@@ -82,6 +82,11 @@ class BlockStatus(BaseModel):
     blocked: bool
 
 
+def public_name(full_name):
+    parts = full_name.split()
+    return f"{parts[1]} {parts[0][0]}." if len(parts) >= 2 else full_name.strip()
+
+
 @router.get("/me/ranking", response_model=Leaderboard)
 async def leaderboard(profile: Participant, db: DB):
     rows = (
@@ -101,8 +106,7 @@ async def leaderboard(profile: Participant, db: DB):
         if row["id"] == profile.id:
             own = Place.model_validate(row)
         if row["place"] <= 10:
-            parts = row["full_name"].split()
-            name = f"{parts[1]} {parts[0][0]}." if len(parts) >= 2 else row["full_name"].strip()
+            name = public_name(row["full_name"])
             top.append(PublicPlace(name=name, **row))
     return Leaderboard(top=top, own=own)
 
