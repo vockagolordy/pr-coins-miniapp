@@ -5,6 +5,8 @@ import styles from './App.module.css'
 
 import { PostForm, kinds, type Draft } from './Posts'
 
+import { BlockForm, ParticipantSearch, type ContestParticipant } from './Contest'
+
 interface Entry {
   id: number
   amount: number
@@ -242,7 +244,7 @@ function AwardForm({
   onClose,
   onExpired,
 }: {
-  recipient: Profile
+  recipient: ContestParticipant
   entry: Entry | null
   actorId: number
   csrf: string
@@ -388,52 +390,42 @@ export function StaffAwards({
   csrf: string
   onExpired(): void
 }) {
-  const [recipient, setRecipient] = useState<Profile | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [recipient, setRecipient] = useState<ContestParticipant | null>(null)
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
-  const [editor, setEditor] = useState<'issue' | Entry | null>(null)
-  async function find(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (busy) return
-    const id = String(new FormData(event.currentTarget).get('participant'))
-    setBusy(true)
-    setError('')
-    try {
-      const user: Profile = await (await api('/staff/participants/' + encodeURIComponent(id))).json()
-      if (!user.registered_at) {
-        setError('Участник ещё не завершил регистрацию.')
-        return
-      }
-      setRecipient(user)
-      setNotice('')
-    } catch (e) {
-      setError(message(e, 'Не удалось открыть профиль.', onExpired))
-    } finally {
-      setBusy(false)
-    }
-  }
+  const [editor, setEditor] = useState<'issue' | 'block' | Entry | null>(null)
   if (!recipient)
     return (
-      <form className={form.editor} onSubmit={find}>
-        <h2>Баллы участника</h2>
-        <label>
-          ID участника
-          <input name="participant" inputMode="numeric" pattern="[1-9][0-9]*" maxLength={19} required />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" className={form.primary} disabled={busy}>
-          {busy ? 'Ищем…' : 'Открыть участника'}
-        </button>
-      </form>
+      <ParticipantSearch
+        onExpired={onExpired}
+        onSelect={(person) => {
+          setRecipient(person)
+          setNotice('')
+        }}
+      />
     )
   return (
     <section className={form.list}>
       <h2>
         {recipient.full_name} · №{recipient.id}
       </h2>
-      {editor ? (
+      <p>
+        Баланс · {recipient.balance} коинов{recipient.blocked && ' · Заблокирован'}
+      </p>
+      {editor === 'block' ? (
+        <BlockForm
+          actor={actorId}
+          csrf={csrf}
+          person={recipient}
+          onExpired={onExpired}
+          onClose={() => setEditor(null)}
+          onDone={(blocked) => {
+            setRecipient({ ...recipient, blocked })
+            setNotice(blocked ? 'Участник заблокирован.' : 'Блокировка снята.')
+            setEditor(null)
+          }}
+        />
+      ) : editor ? (
         <AwardForm
           actorId={actorId}
           recipient={recipient}
@@ -442,6 +434,7 @@ export function StaffAwards({
           onExpired={onExpired}
           onClose={() => setEditor(null)}
           onSaved={(balance) => {
+            setRecipient({ ...recipient, balance })
             setNotice(
               (editor === 'issue' ? 'Баллы начислены.' : 'Начисление аннулировано.') +
                 ' Баланс после операции: ' +
@@ -456,8 +449,16 @@ export function StaffAwards({
         <>
           {notice && <p role="status">{notice}</p>}
           <div>
-            <button type="button" className={form.primary} onClick={() => setEditor('issue')}>
+            <button
+              type="button"
+              disabled={recipient.blocked}
+              className={form.primary}
+              onClick={() => setEditor('issue')}
+            >
               Выдать баллы
+            </button>{' '}
+            <button type="button" onClick={() => setEditor('block')}>
+              {recipient.blocked ? 'Снять блокировку' : 'Заблокировать'}
             </button>{' '}
             <button type="button" onClick={() => setRecipient(null)}>
               Сменить участника

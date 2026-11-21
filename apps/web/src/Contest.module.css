@@ -1,0 +1,36 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.table th,
+.table td {
+  padding: 0.65rem 0.4rem;
+  border-bottom: 1px solid #d4dfd5;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.table th {
+  font-size: 0.85rem;
+  color: #405950;
+}
+.table :is(th, td):last-child {
+  text-align: right;
+}
+.own {
+  display: grid;
+  gap: 0.2rem;
+  padding: 1rem 1.25rem;
+  background: #18463b;
+  color: white;
+  border-radius: 0.85rem;
+}
+.own strong {
+  font:
+    600 2.8rem / 1.1 Georgia,
+    serif;
+  color: white;
+}
+.own p {
+  color: white;
+}
