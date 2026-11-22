@@ -17,6 +17,7 @@ export const sections = {
   posts: ['Заявки', 'Здесь появятся публикации для проверки.'],
   ranking: ['Рейтинг', 'Здесь появится полный рейтинг участников.'],
   statistics: ['Статистика', 'Участники с действующим начислением по каждому пункту.'],
+  finals: ['Итоги', 'Призовые места форума.'],
   operations: ['Операции', 'Здесь появится список операций с баллами.'],
 }
 type Section = keyof typeof sections
@@ -29,9 +30,10 @@ const staff: Section[] = [
   'ranking',
   'statistics',
   'operations',
+  'finals',
 ]
 export const menus: Record<Role, Section[]> = {
-  participant: ['wallet', 'scan', 'program', 'top', 'help'],
+  participant: ['wallet', 'scan', 'program', 'top', 'finals', 'help'],
   volunteer: ['points'],
   organizer: staff,
   admin: staff,

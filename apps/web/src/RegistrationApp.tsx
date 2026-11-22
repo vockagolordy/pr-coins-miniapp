@@ -5,6 +5,7 @@ import styles from './App.module.css'
 import { Program } from './Program'
 import { StaffAwards, Wallet } from './Awards'
 import { Moderation } from './Posts'
+import { ParticipantFinals, StaffFinals } from './Finals'
 import { TopRanking, StaffRanking, ActivityStats, Operations } from './Contest'
 import { Scanner } from './Scanner'
 import { QrDesk } from './QrDesk'
@@ -204,6 +205,10 @@ export function RegistrationApp() {
               <Wallet csrf={current.csrf} profile={profile} onExpired={reauthenticate} />
             ) : active === 'posts' && staff ? (
               <Moderation actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
+            ) : active === 'finals' && staff ? (
+              <StaffFinals actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
+            ) : active === 'finals' && profile.role === 'participant' ? (
+              <ParticipantFinals onExpired={reauthenticate} />
             ) : active === 'top' && profile.role === 'participant' ? (
               <TopRanking onExpired={reauthenticate} />
             ) : active === 'ranking' && staff ? (
