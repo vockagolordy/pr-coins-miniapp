@@ -143,6 +143,44 @@ def verify():
         write(org, "/staff/qr/" + another + "/assign", {"new_activity": dict(point, program_item_id=None)})
         write(org, "/staff/qr/" + another + "/start", {"seconds": 60})
         assert write(attendee, "/qr/" + another + "/claim")["outcome"] == "awarded"
+        question = next(p for p in org.call("/staff/activities") if p["kind"] == "question")
+        manage_question = "/staff/qr/demo-spare"
+        write(org, manage_question + "/assign", {"activity_id": question["id"]})
+        write(org, manage_question + "/start", {"seconds": 180})
+        for source in ("qr", "manual"):
+            speaker = Client(server)
+            speaker_id = speaker.login(10**12 + uuid4().int % 10**10)["id"]
+            speaker.call("/me/registration", data={"full_name": "Тест вопроса"})
+            if source == "qr":
+                award = write(speaker, "/qr/demo-spare/claim")
+                assert write(speaker, "/qr/demo-spare/claim")["outcome"] == "already_awarded"
+            else:
+                award = write(
+                    org,
+                    "/staff/transactions",
+                    {"user_id": speaker_id, "activity_id": question["id"], "amount": 5, "reason": "Вопрос"},
+                    201,
+                )
+            assert award["balance"] == 15
+            assert write(speaker, "/qr/demo-visit/claim")["outcome"] == "already_awarded"
+            assert {row["source"] for row in speaker.call("/me/history")} == {source, "attendance"}
+        visitor = Client(server)
+        visitor_id = visitor.login(10**12 + uuid4().int % 10**10)["id"]
+        visitor.call("/me/registration", data={"full_name": "Тест посещения"})
+        assert write(visitor, "/qr/demo-visit/claim")["balance"] == 10
+        assert write(visitor, "/qr/demo-spare/claim", status=429)["detail"]["code"] == "qr_cooldown"
+        result = write(
+            org,
+            "/staff/transactions",
+            {
+                "user_id": visitor_id,
+                "activity_id": question["id"],
+                "amount": 5,
+                "reason": "Вопрос после посещения",
+            },
+            201,
+        )
+        assert result["balance"] == 15 and len(visitor.call("/me/history")) == 2
         pending = Client(server)
         pending.login(990005)
         write(pending, claim, status=403)

@@ -23,6 +23,10 @@ async def prepare():
         async with engine.begin() as db:
             windows = (await db.execute(text("SELECT starts_at,ends_at FROM post_windows"))).all()
             assert len(windows) == 3
+            deadline = max(end for _, end in windows) - timedelta(hours=1)
+            assert await accepts_at(db, deadline - timedelta(microseconds=1), "story")
+            assert not await accepts_at(db, deadline, "story")
+            assert await accepts_at(db, deadline, "clip")
             for start, end in windows:
                 assert not await accepts_at(db, start - timedelta(microseconds=1))
                 assert await accepts_at(db, start)

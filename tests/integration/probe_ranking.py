@@ -142,22 +142,24 @@ def verify():
         assert user.call("/me/ranking")["own"] is None
         assert uid not in [r["id"] for r in org.call("/staff/ranking")]
         assert admin.call("/staff/participants?q=990004")[0]["blocked"]
-        assert user.call("/me/balance")["balance"] == 14
+        assert user.call("/me/balance")["balance"] == 24
+        tour = next(p for p in org.call("/staff/activities") if p["kind"] == "tour")
+        write(org, "/staff/qr/demo-spare/assign", {"activity_id": tour["id"]}, 200)
         review = f"/staff/posts/{pending['id']}/decision"
         for c, path, body in [
             (user, "/me/posts", post),
             (admin, "/staff/transactions", award),
             (org, review, {"decision": "approve"}),
-            (user, "/qr/demo-visit/claim", {}),
+            (user, "/qr/demo-spare/claim", {}),
         ]:
             assert write(c, path, body, 409)["detail"]["code"] == "participant_blocked"
         unblocked = dict(payload, blocked=False)
         key = uuid4().hex
         assert write(org, block, unblocked, 200, key) == write(org, block, unblocked, 200, key)
-        assert user.call("/me/ranking")["own"] == {"place": 12, "balance": 14}
+        assert user.call("/me/ranking")["own"] == {"place": 10, "balance": 24}
         assert write(admin, review, {"decision": "approve"}, 200)["status"] == "approved"
         assert org.call("/staff/transactions?limit=1")[0]["publication_url"] == post["url"]
-        assert user.call("/me/balance")["balance"] == 19
+        assert user.call("/me/balance")["balance"] == 29
     print(
         "Verified ranking ties, privacy, search, statistics, operation feed, concurrent blocks and award restrictions."
     )

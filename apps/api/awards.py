@@ -35,7 +35,7 @@ class ManualAward(Cancellation):
 
 class HistoryEntry(BaseModel):
     id: int
-    source: Literal["manual", "qr", "post"]
+    source: Literal["manual", "qr", "post", "attendance"]
     status: Literal["completed", "cancelled"]
     amount: int
     activity_id: int | None
@@ -128,6 +128,60 @@ async def history(db, user_id, before_id, limit):
     return rows.mappings().all()
 
 
+async def credit_attendance(db, question, actor):
+    visits = (
+        (
+            await db.execute(
+                text("""
+        SELECT v.id,v.title,v.reward FROM activities q JOIN activities v
+          ON v.program_item_id=q.program_item_id AND v.kind='visit'
+        WHERE q.id=:aid AND q.kind='question' ORDER BY v.id FOR SHARE OF q,v
+    """),
+                {"aid": question.activity_id},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    if not visits:
+        return
+    if len(visits) > 1:
+        raise denied(409, "ambiguous_visit", "Для этого выступления указано несколько пунктов посещения.")
+    visit = visits[0]
+    reason = f"За вопрос на выступлении (операция №{question.id})"
+    row = (
+        (
+            await db.execute(
+                text("""
+        INSERT INTO point_transactions(user_id,activity_id,activity_name_snapshot,source,amount,reason,created_at)
+        SELECT :uid,:aid,:title,'attendance',:amount,:reason,clock_timestamp()
+        WHERE NOT EXISTS (SELECT FROM point_transactions WHERE user_id=:uid AND activity_id=:aid)
+        RETURNING *
+    """),
+                {
+                    "uid": question.user_id,
+                    "aid": visit["id"],
+                    "title": visit["title"],
+                    "amount": visit["reward"],
+                    "reason": reason,
+                },
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if row:
+        await record_user_action(
+            db,
+            user_id=question.user_id,
+            actor_id=actor,
+            action="attendance_award",
+            reason=reason,
+            transaction_id=row["id"],
+            new_values=StaffEntry.model_validate(row).model_dump(mode="json"),
+        )
+
+
 async def finish(mutation, entry, actor, action, reason, before=None):
     try:
         await record_user_action(
@@ -143,6 +197,8 @@ async def finish(mutation, entry, actor, action, reason, before=None):
         )
     except SQLAlchemyError:
         raise denied(503, "journal_unavailable", "Не удалось сохранить журнал операции.") from None
+    if action in ("manual_award", "qr_award") and entry.activity_id is not None:
+        await credit_attendance(mutation.db, entry, actor)
     result = AwardResult(transaction=entry, balance=await total(mutation.db, entry.user_id))
     await mutation.remember(result)
     return result

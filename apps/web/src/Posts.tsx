@@ -30,6 +30,7 @@ interface QueueEntry extends PostResult {
 }
 interface Window {
   starts_at: string
+  story_ends_at: string
   ends_at: string
 }
 const date = new Intl.DateTimeFormat('ru-RU', {
@@ -101,16 +102,20 @@ export function PostForm({
       <h2>{draft.previous_id ? 'Исправление заявки №' + draft.previous_id : 'Публикация ВКонтакте'}</h2>
       <p>
         Добавьте отметку форума. После проверки за клип начисляется 5 коинов, за сторис — 1. За мероприятие
-        засчитывается до пяти сторис.
+        засчитывается до пяти сторис. Сторис должна быть доступна по ссылке для просмотра в один из периодов
+        проверки.
       </p>
       {windows &&
         (windows.length ? (
           <details>
-            <summary>Время приёма заявок (МСК)</summary>
+            <summary>Часы проверки и сроки подачи (МСК)</summary>
             <ul>
               {windows.map((w) => (
                 <li key={w.starts_at}>
                   {date.format(new Date(w.starts_at))} — {date.format(new Date(w.ends_at))}
+                  {w.story_ends_at !== w.ends_at && (
+                    <> · подача сторис до {date.format(new Date(w.story_ends_at))}</>
+                  )}
                 </li>
               ))}
             </ul>

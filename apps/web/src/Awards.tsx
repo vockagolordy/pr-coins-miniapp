@@ -10,7 +10,7 @@ import { BlockForm, ParticipantSearch, type ContestParticipant } from './Contest
 interface Entry {
   id: number
   amount: number
-  source: 'manual' | 'qr' | 'post'
+  source: 'manual' | 'qr' | 'post' | 'attendance'
   status: 'completed' | 'cancelled' | 'pending' | 'rejected' | 'duplicate'
   kind: Draft['kind'] | null
   url: string | null
@@ -39,7 +39,12 @@ const historyStatuses = {
   duplicate: 'Уже засчитано',
 }
 const pageSize = 25
-const titles = { manual: 'Ручное начисление', qr: 'Начисление по QR', post: 'Публикация' }
+const titles = {
+  attendance: 'Посещение за вопрос',
+  manual: 'Ручное начисление',
+  qr: 'Начисление по QR',
+  post: 'Публикация',
+}
 
 function message(e: unknown, fallback: string, onExpired: () => void) {
   if (e instanceof ApiError) {

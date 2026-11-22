@@ -18,7 +18,7 @@ type Operation = {
   user_id: number
   full_name: string
   author_name: string | null
-  source: 'manual' | 'qr' | 'post'
+  source: 'manual' | 'qr' | 'post' | 'attendance'
   amount: number
   status: 'completed' | 'cancelled'
   created_at: string
@@ -249,7 +249,14 @@ export function Operations({ onExpired }: Expired) {
             </h3>
             <strong>{row.amount} коинов</strong>
             <p>
-              {{ qr: 'Выдача по QR', manual: 'Ручное начисление', post: 'Публикация' }[row.source]}
+              {
+                {
+                  attendance: 'Посещение за вопрос',
+                  qr: 'Выдача по QR',
+                  manual: 'Ручное начисление',
+                  post: 'Публикация',
+                }[row.source]
+              }
               {row.activity_name_snapshot && ' · ' + row.activity_name_snapshot}
               {row.qr_id && ' · QR №' + row.qr_id}
             </p>

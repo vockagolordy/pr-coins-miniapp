@@ -92,19 +92,25 @@ def publication_key(kind, url):
     return target
 
 
-async def accepts_at(db, received):
+async def accepts_at(db, received, kind="clip"):
     return await db.scalar(
         text("""
-        SELECT EXISTS(SELECT FROM post_windows WHERE starts_at <= :received AND :received < ends_at)
+        SELECT EXISTS(SELECT FROM post_windows WHERE starts_at <= :received AND :received < CASE WHEN :kind='story' THEN COALESCE(story_ends_at,ends_at) ELSE ends_at END)
     """),
-        {"received": received},
+        {"received": received, "kind": kind},
     )
 
 
 @router.get("/me/posts/windows")
 async def windows(profile: Participant, db: DB):
     return (
-        (await db.execute(text("SELECT starts_at,ends_at FROM post_windows ORDER BY starts_at")))
+        (
+            await db.execute(
+                text(
+                    "SELECT starts_at,ends_at,COALESCE(story_ends_at,ends_at) AS story_ends_at FROM post_windows ORDER BY starts_at"
+                )
+            )
+        )
         .mappings()
         .all()
     )
@@ -122,7 +128,7 @@ async def submit(payload: Submission, request: Request, profile: Participant, ke
         received=request.state.received_at,
         publication=publication_key(payload.kind, payload.url),
     )
-    if not await accepts_at(db, request.state.received_at):
+    if not await accepts_at(db, request.state.received_at, payload.kind):
         raise denied(409, "submissions_closed", "Приём публикаций закрыт.")
     if payload.previous_id is not None:
         previous = await db.scalar(
