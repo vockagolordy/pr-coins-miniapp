@@ -6,3 +6,4 @@ dist/
 .env
 .uv-cache/
 .pg-probe*/
+apps/web/dist-telegram/

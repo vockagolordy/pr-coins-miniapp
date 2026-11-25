@@ -1,0 +1,90 @@
+name: prcoins-local
+
+x-postgres-image: &postgres postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
+x-runtime: &runtime
+  DATABASE_URL: postgresql+asyncpg://prcoins_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/prcoins
+  APP_ENV: staging
+  ENABLE_LOCAL_SESSIONS: "0"
+  MINI_APP_URL: ${MINI_APP_URL:-}
+  BOT_TOKEN: ${BOT_TOKEN:-}
+
+services:
+  db:
+    image: *postgres
+    environment:
+      POSTGRES_DB: prcoins
+      POSTGRES_USER: prcoins_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "prcoins_owner", "-d", "prcoins"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build:
+      context: .
+      target: backend
+    image: prcoins-local-backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://prcoins_owner:${POSTGRES_PASSWORD}@db:5432/prcoins
+    command: ["alembic", "upgrade", "head"]
+
+  grants:
+    image: *postgres
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGHOST: db
+      PGDATABASE: prcoins
+      PGUSER: prcoins_owner
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    volumes:
+      - ./docker/runtime.sql:/setup/runtime.sql:ro
+      - ./packages/db/runtime_grants.sql:/setup/runtime_grants.sql:ro
+    command: ["psql", "-X", "-f", "/setup/runtime.sql"]
+
+  api:
+    image: prcoins-local-backend
+    pull_policy: never
+    environment: *runtime
+    depends_on:
+      grants:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  web:
+    build:
+      context: .
+      target: web
+      args:
+        VITE_BOT_USERNAME: ${VITE_BOT_USERNAME:-}
+    ports:
+      - "127.0.0.1:${LOCAL_WEB_PORT:-18080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  bot:
+    image: prcoins-local-backend
+    pull_policy: never
+    profiles: ["telegram"]
+    environment: *runtime
+    command: ["python", "-m", "apps.bot.main"]
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  database:

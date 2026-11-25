@@ -76,3 +76,23 @@ psql -X -d prcoins_restore -c "SELECT action, count(*) FROM audit_log GROUP BY a
 ```
 
 Во время приёмочного прогона на PostgreSQL 17 были проверены переходы пустая БД → 0002, 0001 → 0002 и откат на отдельной пустой тестовой базе. Сверка после pg_restore охватила строки всех 13 таблиц приложения и alembic_version. Откат с 0002 удаляет предметные таблицы и предназначен только для одноразовых тестовых БД. Для восстановления данных используйте резервную копию.
+
+### Сверка перед серверным обновлением
+
+Приостановите запись в исходную БД (в том числе API и бот) до окончания создания копии и контрольного файла. Запускайте из корня проекта под владельцем БД. Каталог для архива и файлов сверки должен быть закрыт от посторонних. Для каждой репетиции задайте новые пути и имя базы. На кластере восстановления заранее создайте роли из архива.
+
+```powershell
+psql -XqAt -d $sourceDb -f scripts/restore_check.sql -o $beforeFile
+if ($LASTEXITCODE) { throw 'Source check failed' }
+pg_dump -Fc -d $sourceDb -f $archiveFile
+if ($LASTEXITCODE) { throw 'Backup failed' }
+createdb -T template0 $restoreDb
+if ($LASTEXITCODE) { throw 'Restore database creation failed' }
+pg_restore --single-transaction --exit-on-error -d $restoreDb $archiveFile
+if ($LASTEXITCODE) { throw 'Restore failed' }
+psql -XqAt -d $restoreDb -f scripts/restore_check.sql -o $afterFile
+if ($LASTEXITCODE) { throw 'Restored database check failed' }
+if ((Get-FileHash $beforeFile).Hash -ne (Get-FileHash $afterFile).Hash) { throw 'Restore mismatch' }
+```
+
+Контрольные файлы содержат ревизию схемы, баланс каждого пользователя, идентификаторы и SHA-256 каждой строки начислений и обоих журналов. Для сверки на разных хостах используйте одну версию клиента psql, кодировку и окончания строк. Архив содержит персональные данные и таблицу сессий. Храните его с ограниченным доступом отдельно от сервера приложения.
