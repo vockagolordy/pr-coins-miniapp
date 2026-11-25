@@ -1,7 +1,48 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from './session'
 import { qrAction, scannedCode, states, validCode, windowTime, type QrCode } from './qr'
-import styles from './Program.module.css'
+import { coinLabel, ParticipantIcon } from './ParticipantIcon'
+import ui from './Participant.module.css'
+
+function nativeScanner() {
+  const sdk = window.Telegram?.WebApp
+  return sdk?.showScanQrPopup && sdk.isVersionAtLeast?.('6.4') ? sdk : undefined
+}
+
+export function ScanLink({ className }: { className: string }) {
+  const open = useRef(false)
+  useEffect(
+    () => () => {
+      if (open.current) window.Telegram?.WebApp?.closeScanQrPopup?.()
+    },
+    [],
+  )
+  return (
+    <a
+      href="#scan"
+      className={className}
+      onClick={(event) => {
+        const sdk = nativeScanner()
+        if (!sdk || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+        event.preventDefault()
+        try {
+          open.current = true
+          sdk.showScanQrPopup?.({ text: 'Наведите камеру на QR-код волонтёра' }, (raw) => {
+            if (open.current) location.hash = 'scan/' + (scannedCode(raw) ?? '!')
+            open.current = false
+            return true
+          })
+        } catch {
+          open.current = false
+          location.hash = 'scan'
+        }
+      }}
+    >
+      <ParticipantIcon name="scan" />
+      Сканировать QR-код
+    </a>
+  )
+}
 
 interface Result {
   outcome: 'awarded' | 'already_awarded' | 'cancelled'
@@ -28,8 +69,7 @@ export function Scanner({
   const [deadline, setDeadline] = useState(0)
   const alive = useRef(true)
   const scanning = useRef(false)
-  const sdk = window.Telegram?.WebApp
-  const native = sdk?.showScanQrPopup && sdk.isVersionAtLeast?.('6.4')
+  const sdk = nativeScanner()
 
   useEffect(() => {
     alive.current = true
@@ -125,66 +165,98 @@ export function Scanner({
     }
   }
   return (
-    <section className={styles.list}>
+    <section className={ui.scanPanel}>
       {code === null ? (
         <>
-          {native && (
-            <button type="button" className={styles.primary} onClick={openScanner}>
-              Сканировать QR
+          {sdk && (
+            <button type="button" className={ui.primaryLink} onClick={openScanner}>
+              <ParticipantIcon name="scan" />
+              Открыть камеру
             </button>
           )}
-          <form className={styles.editor} onSubmit={manual}>
-            <label>
-              Ссылка или код пункта
-              <input name="code" required autoComplete="off" />
+          <form onSubmit={manual}>
+            <label className={ui.inputLabel}>
+              Ссылка или код от волонтёра
+              <input
+                name="code"
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="Вставьте ссылку или код"
+              />
             </label>
-            <button type="submit">Открыть пункт</button>
+            <button type="submit" className={sdk ? ui.neutralButton : ui.primaryLink}>
+              Открыть пункт
+            </button>
           </form>
+          {import.meta.env.MODE === 'participant-preview' && (
+            <a className={ui.sampleLink} href="#scan/PRKIT26">
+              Попробовать на примере QR-кода
+            </a>
+          )}
         </>
+      ) : result ? (
+        <div className={ui.claimResult} role="status">
+          <span className={ui.resultIcon}>
+            <ParticipantIcon name={result.outcome === 'cancelled' ? 'help' : 'check'} />
+          </span>
+          <h2>
+            {
+              {
+                awarded: 'Коины начислены',
+                already_awarded: 'Вы уже получили эти коины',
+                cancelled: 'Начисление аннулировано',
+              }[result.outcome]
+            }
+          </h2>
+          <p>{preview?.title}</p>
+          {result.outcome === 'awarded' && (
+            <strong className={ui.resultAmount}>+{result.transaction.amount} PR</strong>
+          )}
+          {result.transaction.cancel_reason && <p>{result.transaction.cancel_reason}</p>}
+          <p>
+            Ваш баланс · {result.balance} {coinLabel(result.balance)}
+          </p>
+          <a className={ui.primaryLink} href="#wallet">
+            К моим коинам
+          </a>
+        </div>
       ) : (
         <>
           {preview && (
-            <article>
-              <small>{states[preview.status]}</small>
-              <h3>{preview.title ?? 'Свободный код'}</h3>
-              {preview.reward !== null && <strong>Награда · {preview.reward} коинов</strong>}
-              <p>{windowTime(preview)}</p>
-              {!result && preview.activity_id && (
+            <>
+              <p className={ui.stateText}>{states[preview.status]}</p>
+              <h2>{preview.title ?? 'Свободный код'}</h2>
+              {preview.reward !== null && <strong className={ui.resultAmount}>+{preview.reward} PR</strong>}
+              {windowTime(preview) && <p>{windowTime(preview)}</p>}
+              {preview.activity_id && (
                 <button
                   type="button"
-                  className={styles.primary}
+                  className={ui.primaryLink}
                   onClick={claim}
                   disabled={busy || remaining > 0}
                 >
-                  {remaining ? 'Повторить через ' + remaining + ' с' : busy ? 'Проверяем…' : 'Получить баллы'}
+                  {remaining
+                    ? 'Повторить через ' + remaining + ' с'
+                    : busy
+                      ? 'Проверяем…'
+                      : preview.status === 'open'
+                        ? 'Получить коины'
+                        : 'Проверить начисление'}
                 </button>
               )}
-            </article>
+            </>
           )}
           {!preview && !error && <p role="status">Загружаем пункт…</p>}
-          {result && (
-            <article role="status">
-              <h3>
-                {
-                  {
-                    awarded: 'Баллы начислены',
-                    already_awarded: 'Баллы уже начислены',
-                    cancelled: 'Начисление аннулировано',
-                  }[result.outcome]
-                }
-              </h3>
-              <p>Сумма · {result.transaction.amount}</p>
-              {result.transaction.cancel_reason && <p>{result.transaction.cancel_reason}</p>}
-              <strong>Ваш баланс · {result.balance}</strong>
-              <a href="#wallet">Перейти в «Баллы»</a>
-            </article>
-          )}
           {error && !preview && validCode(code) && (
             <button type="button" onClick={() => setRetry((n) => n + 1)}>
               Повторить загрузку
             </button>
           )}
-          <a href="#scan">Другой QR-код</a>
+          <a className={ui.sampleLink} href="#scan">
+            Другой QR-код
+          </a>
         </>
       )}
       {error && <p role="alert">{error}</p>}

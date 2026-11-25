@@ -7,8 +7,8 @@
 .list article,
 .editor {
   padding: 1rem;
-  background: #fff;
-  border: 1px solid #d4dfd5;
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: 0.85rem;
 }
 .list h2 {
@@ -18,15 +18,14 @@
 .list h3 {
   margin: 0.45rem 0;
   font:
-    600 1.45rem / 1.25 Georgia,
-    serif;
+    600 1.45rem / 1.25 var(--heading-font);
 }
 .list article p {
   margin: 0.45rem 0;
   white-space: pre-line;
 }
 .list small {
-  color: #4b665a;
+  color: var(--ink);
 }
 .list ul {
   padding: 0;
@@ -38,15 +37,15 @@
   justify-content: space-between;
   gap: 1rem;
   padding: 0.4rem 0;
-  border-top: 1px solid #e2ebe2;
+  border-top: 1px solid var(--line);
 }
 .list strong {
-  color: #174b3c;
+  color: var(--purple);
 }
 .list button.primary,
 .editor button.primary {
-  background: #18463b;
-  color: #fff;
+  background: var(--purple);
+  color: var(--paper);
 }
 .editor h2 {
   font-size: 1.2rem;
@@ -71,9 +70,9 @@
   width: 100%;
   min-width: 0;
   padding: 0.65rem;
-  border: 1px solid #899f93;
+  border: 1px solid var(--line);
   border-radius: 0.5rem;
-  background: white;
+  background: var(--paper);
 }
 .editor textarea {
   min-height: 5rem;

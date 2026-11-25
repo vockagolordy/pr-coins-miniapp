@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from './session'
 import styles from './Program.module.css'
+import ui from './Participant.module.css'
+import { coinLabel, ParticipantIcon } from './ParticipantIcon'
 
 interface Point {
   id: number
@@ -44,6 +46,149 @@ function timeRange(entry: Entry) {
     end = new Date(entry.ends_at)
   const endDay = day.format(start) === day.format(end) ? '' : day.format(end) + ', '
   return clock.format(start) + ' – ' + endDay + clock.format(end) + ' МСК'
+}
+
+const shortDay = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'Europe/Moscow',
+})
+const searchText = (value: string) => value.toLocaleLowerCase('ru').replaceAll('ё', 'е').trim()
+
+function ParticipantProgram({ entries }: { entries: Entry[] }) {
+  const [dateFilter, setDateFilter] = useState('')
+  const [query, setQuery] = useState('')
+  const dayKey = (entry: Entry) => day.format(new Date(entry.starts_at))
+  const dates = new Map(entries.map((entry) => [dayKey(entry), shortDay.format(new Date(entry.starts_at))]))
+  const matches = entries.filter(
+    (entry) =>
+      (!dateFilter || dayKey(entry) === dateFilter) &&
+      searchText(
+        [entry.title, entry.speaker, entry.location, ...entry.activities.map((a) => a.title)].join(' '),
+      ).includes(searchText(query)),
+  )
+  if (!entries.length)
+    return (
+      <section className={ui.empty}>
+        <span className={ui.emptyIcon}>
+          <ParticipantIcon name="program" />
+        </span>
+        <div>
+          <h2>Программа появится здесь</h2>
+          <p>Организаторы добавят время, площадки и награды за участие.</p>
+        </div>
+      </section>
+    )
+  return (
+    <div className={ui.program}>
+      <div className={ui.programFilters}>
+        <label className={ui.searchBox}>
+          <ParticipantIcon name="search" />
+          <input
+            type="search"
+            aria-label="Найти событие, спикера или площадку"
+            placeholder="Событие, спикер или площадка"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        <div className={ui.dayFilters} role="group" aria-label="День форума">
+          <button type="button" aria-pressed={!dateFilter} onClick={() => setDateFilter('')}>
+            Все дни
+          </button>
+          {[...dates].map(([key, value]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={dateFilter === key}
+              onClick={() => setDateFilter(key)}
+            >
+              {value}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!matches.length && (
+        <div className={ui.empty} role="status">
+          <div>
+            <h3>Событий не найдено</h3>
+            <button
+              type="button"
+              className={ui.textButton}
+              onClick={() => {
+                setQuery('')
+                setDateFilter('')
+              }}
+            >
+              Сбросить поиск и фильтры
+            </button>
+          </div>
+        </div>
+      )}
+      {matches.map((entry, index) => (
+        <section key={entry.id}>
+          {(!index || dayKey(matches[index - 1]) !== dayKey(entry)) && (
+            <div className={ui.dayHeading}>
+              <h2>{shortDay.format(new Date(entry.starts_at))}</h2>
+              <small>Время МСК</small>
+            </div>
+          )}
+          <details className={ui.event}>
+            <summary>
+              <span className={ui.eventTime}>
+                {clock.format(new Date(entry.starts_at))}
+                <small>
+                  {dayKey(entry) === day.format(new Date(entry.ends_at))
+                    ? ''
+                    : shortDay.format(new Date(entry.ends_at)) + ' · '}
+                  {clock.format(new Date(entry.ends_at))}
+                </small>
+              </span>
+              <span className={ui.eventInfo}>
+                <strong>{entry.title}</strong>
+                <small>
+                  {entry.location}
+                  {entry.speaker && ' · ' + entry.speaker}
+                </small>
+              </span>
+              {!!entry.activities.length && (
+                <span className={ui.rewardTag}>
+                  <ParticipantIcon name="coins" />
+                  {entry.activities.length === 1 ? '+' + entry.activities[0].reward + ' PR' : 'За коины'}
+                </span>
+              )}
+              <span className={ui.disclosure}>
+                <ParticipantIcon name="next" />
+              </span>
+            </summary>
+            <div className={ui.eventBody}>
+              <p>{entry.description}</p>
+              {entry.activities.length ? (
+                <ul>
+                  {entry.activities.map((a) => (
+                    <li key={a.id}>
+                      <span>{a.title}</span>
+                      <b>
+                        +{a.reward} {coinLabel(a.reward)}
+                      </b>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Без начисления коинов.</p>
+              )}
+              {entry.activities.some((a) => a.kind === 'npk') && (
+                <p>
+                  Докладчики и слушатели получают одинаковую награду. За одну секцию коины начисляются один
+                  раз.
+                </p>
+              )}
+            </div>
+          </details>
+        </section>
+      ))}
+    </div>
+  )
 }
 
 function RecordEditor({
@@ -264,6 +409,7 @@ export function Program({
       </div>
     )
   if (!data) return <p role="status">Загружаем данные…</p>
+  if (!staff && view === 'program') return <ParticipantProgram entries={data.entries} />
   if (editor)
     return (
       <RecordEditor

@@ -107,9 +107,7 @@ function App() {
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <span className={styles.coin} aria-hidden="true">
-          ₽
-        </span>
+        <span className={styles.logo} aria-hidden="true" />
         Пиар-коины
       </header>
       <main>

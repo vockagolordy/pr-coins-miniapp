@@ -1,3 +1,5 @@
+import { ParticipantHelp, ParticipantLayout } from './ParticipantLayout'
+import ui from './Participant.module.css'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { menus, roles, sections } from './navigation'
 import { api, ApiError, launchData, post, qrEntry, session } from './session'
@@ -30,8 +32,14 @@ export function RegistrationApp() {
   const staff = profile?.role === 'admin' || profile?.role === 'organizer'
   const menu = profile?.registered_at ? menus[profile.role] : []
   const scanRoute = hash.startsWith('scan/') && profile?.role === 'participant'
-  const active = scanRoute ? 'scan' : (menu.find((key) => key === hash) ?? menu[0])
-  const denied = Boolean(hash && !scanRoute && !hash.includes('=') && !menu.some((key) => key === hash))
+  const publication = profile?.role === 'participant' && hash === 'wallet/post'
+  const active = scanRoute ? 'scan' : publication ? 'wallet' : (menu.find((key) => key === hash) ?? menu[0])
+  const denied = Boolean(
+    hash && !scanRoute && !publication && !hash.includes('=') && !menu.some((key) => key === hash),
+  )
+  const participant = profile?.role === 'participant'
+  const selectedTab =
+    active === 'program' ? 'program' : active === 'top' || active === 'finals' ? 'top' : 'wallet'
   const launchCode = entryCode()
   const qrPoint = launchCode !== null && !rescan && profile?.role === 'participant' && !hash
 
@@ -117,100 +125,152 @@ export function RegistrationApp() {
     }
   }
 
+  if (phase !== 'ready' || !profile || !current || !profile.registered_at) {
+    const titles = {
+      guest: 'Вход через Telegram',
+      loading: 'Пиар-коины',
+      error: 'Нет связи',
+      ready: 'Регистрация',
+    }
+    return (
+      <ParticipantLayout page={phase} title={titles[phase]}>
+        <section className={ui.entryPanel}>
+          {phase === 'loading' && <p role="status">Открываем профиль…</p>}
+          {phase === 'error' && (
+            <button type="button" onClick={reauthenticate}>
+              Проверить связь
+            </button>
+          )}
+          {phase === 'guest' && (
+            <>
+              <p>
+                {qrEntry
+                  ? 'Войдите через бота форума, затем снова отсканируйте QR-код у волонтёра.'
+                  : 'Откройте мини-приложение из чата с ботом форума PRКИТ.'}
+              </p>
+              {botLink && (
+                <a
+                  className={ui.primaryLink}
+                  href={
+                    botLink +
+                    (launchCode && validCode(launchCode) ? '?startapp=qr_' + launchCode : '?start=register')
+                  }
+                >
+                  Открыть в Telegram
+                </a>
+              )}
+            </>
+          )}
+          {phase === 'ready' && profile && (
+            <>
+              <p>
+                {qrEntry
+                  ? 'Укажите ФИО, затем снова отсканируйте QR-код у волонтёра.'
+                  : 'Укажите ФИО, чтобы получать коины и участвовать в рейтинге.'}
+              </p>
+              <form onSubmit={register}>
+                <label className={ui.inputLabel}>
+                  Фамилия, имя и отчество
+                  <input
+                    autoComplete="name"
+                    maxLength={200}
+                    required
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      sessionStorage.setItem(draftKey(profile.id), e.target.value)
+                    }}
+                  />
+                </label>
+                <button className={ui.primaryLink} type="submit" disabled={!name.trim() || saving}>
+                  {saving ? 'Сохраняем…' : 'Завершить регистрацию'}
+                </button>
+              </form>
+            </>
+          )}
+          {error && <p role="alert">{error}</p>}
+        </section>
+      </ParticipantLayout>
+    )
+  }
+
+  if (participant) {
+    const page = qrPoint || scanRoute ? 'scan' : publication ? 'publication' : (active ?? 'wallet')
+    const pages = {
+      wallet: ['Мои коины', 'Собирайте PR-коины за участие в событиях форума.'],
+      program: ['Программа', 'Выберите событие и посмотрите, за что начисляют коины.'],
+      top: ['Рейтинг', 'Сравните свой результат с лидерами форума.'],
+      scan: ['Сканер', 'Используйте QR-код, который показывает волонтёр на площадке.'],
+      publication: ['Публикация', 'Коины за клип или сторис ВКонтакте начислят после проверки.'],
+      help: ['Помощь', ''],
+      finals: ['Итоги форума', ''],
+    }
+    const [title, intro] = pages[page as keyof typeof pages] ?? pages.wallet
+    const back =
+      page === 'finals' ? 'top' : ['scan', 'help', 'publication'].includes(page) ? 'wallet' : undefined
+    return (
+      <ParticipantLayout
+        profile={profile}
+        active={selectedTab}
+        page={page}
+        title={title}
+        intro={intro}
+        back={back}
+      >
+        {rescan && page === 'wallet' && (
+          <p className={ui.notice} role="status">
+            Регистрация завершена.{qrEntry && ' Чтобы получить коины, снова отсканируйте QR-код у волонтёра.'}
+          </p>
+        )}
+        {denied && <p role="alert">Этот раздел недоступен.</p>}
+        {page === 'scan' ? (
+          <Scanner
+            key={qrPoint ? launchCode : hash}
+            code={qrPoint ? launchCode : scanRoute ? hash.slice(5) : null}
+            userId={profile.id}
+            csrf={current.csrf}
+            onExpired={reauthenticate}
+          />
+        ) : active === 'program' ? (
+          <Program view="program" staff={false} csrf={current.csrf} onExpired={reauthenticate} />
+        ) : active === 'top' ? (
+          <TopRanking onExpired={reauthenticate} />
+        ) : active === 'finals' ? (
+          <ParticipantFinals onExpired={reauthenticate} />
+        ) : active === 'help' ? (
+          <ParticipantHelp />
+        ) : (
+          <Wallet
+            csrf={current.csrf}
+            profile={profile}
+            onExpired={reauthenticate}
+            publication={publication}
+          />
+        )}
+      </ParticipantLayout>
+    )
+  }
+
   return (
     <div className={styles.shell}>
       <header className={styles.header}>
-        <span className={styles.coin} aria-hidden="true">
-          ₽
-        </span>
+        <span className={styles.logo} aria-hidden="true" />
         Пиар-коины
       </header>
       <main className={styles.content}>
-        {phase === 'loading' && <p role="status">Открываем профиль…</p>}
-        {phase === 'error' && (
-          <button type="button" onClick={() => retry((n) => n + 1)}>
-            Проверить связь
-          </button>
-        )}
-        {phase === 'guest' && (
+        <small className={styles.identity}>
+          {roles[profile.role]} · {profile.full_name}
+        </small>
+        {denied && <p role="alert">Этот раздел недоступен.</p>}
+        {active && (
           <>
-            <h1>Вход через Telegram</h1>
-            <p>
-              {qrEntry
-                ? 'Для получения баллов зарегистрируйтесь, затем повторно отсканируйте QR-код.'
-                : 'Откройте Mini App из личного чата с ботом форума.'}
-            </p>
-            {botLink && (
-              <>
-                <a href={botLink + '?start=register'}>Открыть бота</a>
-                {launchCode && validCode(launchCode) && (
-                  <a href={botLink + '?startapp=qr_' + launchCode}>Открыть пункт в Telegram</a>
-                )}
-              </>
-            )}
-          </>
-        )}
-        {error && <p role="alert">{error}</p>}
-        {phase === 'ready' && profile && !profile.registered_at && (
-          <>
-            <h1>Регистрация</h1>
-            <p>
-              {qrEntry
-                ? 'Чтобы получить баллы, зарегистрируйтесь и повторно отсканируйте QR-код.'
-                : 'Укажите ФИО для участия в форуме.'}
-            </p>
-            <form onSubmit={register}>
-              <label className={styles.picker}>
-                ФИО
-                <input
-                  autoComplete="name"
-                  maxLength={200}
-                  required
-                  value={name}
-                  onChange={(e) => {
-                    setName(e.target.value)
-                    sessionStorage.setItem(draftKey(profile.id), e.target.value)
-                  }}
-                />
-              </label>
-              <button type="submit" disabled={!name.trim() || saving}>
-                {saving ? 'Сохраняем…' : 'Завершить регистрацию'}
-              </button>
-            </form>
-          </>
-        )}
-        {phase === 'ready' && active && profile && (
-          <>
-            <small>
-              {roles[profile.role]} · {profile.full_name}
-            </small>
-            {rescan && (
-              <p role="status">
-                Регистрация завершена. Если вы пришли по QR, повторно отсканируйте код у волонтёра.
-              </p>
-            )}
-            {denied && <p role="alert">Этот раздел недоступен.</p>}
-            <h1>{qrPoint ? 'Пункт выдачи' : sections[active][0]}</h1>
-            {qrPoint || active === 'scan' ? (
-              <Scanner
-                key={qrPoint ? launchCode : hash}
-                code={qrPoint ? launchCode : scanRoute ? hash.slice(5) : null}
-                userId={profile.id}
-                csrf={current.csrf}
-                onExpired={reauthenticate}
-              />
-            ) : active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? (
+            <h1>{sections[active][0]}</h1>
+            {active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? (
               <QrDesk staff={staff} actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
-            ) : active === 'wallet' ? (
-              <Wallet csrf={current.csrf} profile={profile} onExpired={reauthenticate} />
             ) : active === 'posts' && staff ? (
               <Moderation actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'finals' && staff ? (
               <StaffFinals actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
-            ) : active === 'finals' && profile.role === 'participant' ? (
-              <ParticipantFinals onExpired={reauthenticate} />
-            ) : active === 'top' && profile.role === 'participant' ? (
-              <TopRanking onExpired={reauthenticate} />
             ) : active === 'ranking' && staff ? (
               <StaffRanking onExpired={reauthenticate} />
             ) : active === 'statistics' && staff ? (
@@ -233,10 +293,10 @@ export function RegistrationApp() {
           </>
         )}
       </main>
-      {phase === 'ready' && active && (
+      {active && (
         <nav aria-label="Разделы">
           {menu.map((key) => (
-            <a key={key} href={'#' + key} aria-current={!qrPoint && key === active ? 'page' : undefined}>
+            <a key={key} href={'#' + key} aria-current={key === active ? 'page' : undefined}>
               {sections[key][0]}
             </a>
           ))}

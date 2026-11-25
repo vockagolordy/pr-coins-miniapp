@@ -1,7 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { coinLabel, ParticipantIcon } from './ParticipantIcon'
+import ui from './Participant.module.css'
+import { ScanLink } from './Scanner'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError, type Profile } from './session'
 import form from './Program.module.css'
-import styles from './App.module.css'
 
 import { PostForm, kinds, type Draft } from './Posts'
 
@@ -29,6 +31,13 @@ interface Point {
 const date = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'short',
   timeStyle: 'short',
+  timeZone: 'Europe/Moscow',
+})
+const shortDate = new Intl.DateTimeFormat('ru-RU', {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
   timeZone: 'Europe/Moscow',
 })
 const historyStatuses = {
@@ -59,8 +68,10 @@ function History({
   onCancel,
   onCorrect,
   onExpired,
+  onRefresh,
 }: {
   path: string
+  onRefresh?: () => void
   onCorrect?: (draft: Draft) => void
   onCancel?: (entry: Entry) => void
   onExpired(): void
@@ -92,68 +103,130 @@ function History({
     return () => controller.abort()
   }, [path, before, retry, onExpired])
   return (
-    <section className={form.list}>
-      <h2>История начислений</h2>
-      {rows.map((row) => (
-        <article key={row.id}>
-          <small>
-            {date.format(new Date(row.created_at))} МСК · {historyStatuses[row.status]}
-          </small>
-          <h3>{row.kind ? kinds[row.kind] : (row.activity_name_snapshot ?? titles[row.source])}</h3>
-          {row.post_request_id && (
-            <p>
-              Заявка №{row.post_request_id}
-              {row.previous_id && ' · Исправление заявки №' + row.previous_id}
-            </p>
-          )}
-          {row.url && (
-            <p>
-              <a href={row.url} target="_blank" rel="noopener noreferrer">
-                Открыть публикацию ВКонтакте
-              </a>
-            </p>
-          )}
-
-          <strong>
-            {row.status === 'completed' ? '+' : row.source === 'post' ? 'Награда по заявке · ' : ''}
-            {row.amount} коинов
-          </strong>
-          {row.reason && (
-            <p>
-              {row.source === 'post' ? 'Причина решения' : 'Причина выдачи'} · {row.reason}
-            </p>
-          )}
-          {onCorrect &&
-            row.post_request_id &&
-            row.kind &&
-            row.url &&
-            ['cancelled', 'rejected', 'duplicate'].includes(row.status) && (
-              <button
-                type="button"
-                onClick={() =>
-                  onCorrect({
-                    previous_id: row.post_request_id ?? undefined,
-                    kind: row.kind ?? 'clip',
-                    url: row.url ?? '',
-                  })
-                }
-              >
-                Исправить и подать снова
-              </button>
-            )}
-          {row.cancelled_at && (
-            <p>
-              Аннулировано {date.format(new Date(row.cancelled_at))} МСК · {row.cancel_reason}
-            </p>
-          )}
-          {onCancel && row.status === 'completed' && (
-            <button type="button" onClick={() => onCancel(row)}>
-              Аннулировать
-            </button>
-          )}
-        </article>
-      ))}
-      {!rows.length && !loading && !error && <p>Начислений пока нет.</p>}
+    <section className={onRefresh ? ui.history : form.list} aria-label="История начислений">
+      <div className={onRefresh ? ui.sectionHeading : undefined}>
+        <h2>{onRefresh ? 'История' : 'История начислений'}</h2>
+        {onRefresh && (
+          <button type="button" className={ui.textButton} onClick={onRefresh} disabled={loading}>
+            <ParticipantIcon name="refresh" />
+            Обновить
+          </button>
+        )}
+      </div>
+      <div className={onRefresh ? ui.historyList : form.list}>
+        {rows.map((row) => {
+          const completed = row.status === 'completed'
+          const label = row.kind ? kinds[row.kind] : (row.activity_name_snapshot ?? titles[row.source])
+          const hasDetails = Boolean(
+            row.previous_id ||
+              row.url ||
+              row.reason ||
+              row.cancelled_at ||
+              (!onRefresh && row.post_request_id),
+          )
+          const details = (
+            <>
+              {row.post_request_id && (
+                <p>
+                  Заявка №{row.post_request_id}
+                  {row.previous_id && ' · Исправление заявки №' + row.previous_id}
+                </p>
+              )}
+              {row.url && (
+                <p>
+                  <a href={row.url} target="_blank" rel="noopener noreferrer">
+                    Открыть публикацию ВКонтакте
+                  </a>
+                </p>
+              )}
+              {row.reason && (
+                <p>
+                  {row.source === 'post' ? 'Причина решения' : 'Причина выдачи'} · {row.reason}
+                </p>
+              )}
+              {row.cancelled_at && (
+                <p>
+                  Аннулировано {date.format(new Date(row.cancelled_at))} МСК · {row.cancel_reason}
+                </p>
+              )}
+            </>
+          )
+          return (
+            <article key={row.id} className={onRefresh ? ui.historyRow : undefined}>
+              {onRefresh && (
+                <span className={ui.rowIcon} data-kind={row.status === 'pending' ? 'waiting' : row.source}>
+                  <ParticipantIcon
+                    name={row.source === 'post' ? 'post' : row.source === 'qr' ? 'scan' : 'ticket'}
+                  />
+                </span>
+              )}
+              <div className={ui.historyText}>
+                <h3>{label}</h3>
+                <small>
+                  {(onRefresh ? shortDate : date).format(new Date(row.created_at))} МСК
+                  {onRefresh && row.post_request_id && !hasDetails && ' · №' + row.post_request_id}
+                </small>
+              </div>
+              <div className={onRefresh ? ui.historyAmount : undefined} data-status={row.status}>
+                <strong>
+                  {completed ? '+' : ''}
+                  {row.amount.toLocaleString('ru-RU')} {onRefresh ? 'PR' : coinLabel(row.amount)}
+                </strong>
+                <small>{completed ? 'Начислено' : historyStatuses[row.status]}</small>
+              </div>
+              {hasDetails &&
+                (onRefresh ? (
+                  <details className={ui.rowDetails}>
+                    <summary>Подробнее</summary>
+                    {details}
+                  </details>
+                ) : (
+                  details
+                ))}
+              {onCorrect &&
+                row.post_request_id &&
+                row.kind &&
+                row.url &&
+                ['cancelled', 'rejected', 'duplicate'].includes(row.status) && (
+                  <button
+                    className={ui.rowFoot}
+                    type="button"
+                    onClick={() =>
+                      onCorrect({
+                        previous_id: row.post_request_id ?? undefined,
+                        kind: row.kind ?? 'clip',
+                        url: row.url ?? '',
+                      })
+                    }
+                  >
+                    Исправить и подать снова
+                  </button>
+                )}
+              {onCancel && completed && (
+                <button type="button" onClick={() => onCancel(row)}>
+                  Аннулировать
+                </button>
+              )}
+            </article>
+          )
+        })}
+        {!rows.length &&
+          !loading &&
+          !error &&
+          (onRefresh ? (
+            <div className={ui.empty}>
+              <span className={ui.emptyIcon}>
+                <ParticipantIcon name="coins" />
+              </span>
+              <div>
+                <h3>Начислений пока нет</h3>
+                <p>После первого сканирования здесь появятся событие и сумма.</p>
+              </div>
+            </div>
+          ) : (
+            <p>Начислений пока нет.</p>
+          ))}
+      </div>
       {loading && <p role="status">Загружаем историю…</p>}
       {error && (
         <div>
@@ -172,70 +245,156 @@ function History({
   )
 }
 
-export function Wallet({ profile, csrf, onExpired }: { profile: Profile; csrf: string; onExpired(): void }) {
-  const [draft, setDraft] = useState<Draft | null>(null)
+export function Wallet({
+  profile,
+  csrf,
+  onExpired,
+  publication,
+}: {
+  profile: Profile
+  csrf: string
+  onExpired(): void
+  publication: boolean
+}) {
+  const [draft, setDraft] = useState<Draft>({ kind: 'clip', url: '' })
   const [notice, setNotice] = useState('')
   const [balance, setBalance] = useState<number | null>(null)
   const [error, setError] = useState('')
-  const [retry, setRetry] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const pass = useRef<HTMLElement>(null)
+  const [showScanBar, setShowScanBar] = useState(false)
   useEffect(() => {
-    let active = true
+    if (publication || !pass.current || !('IntersectionObserver' in window)) return
+    const observer = new IntersectionObserver(([entry]) =>
+      setShowScanBar(entry.boundingClientRect.bottom <= 0),
+    )
+    observer.observe(pass.current)
+    return () => observer.disconnect()
+  }, [publication])
+  const refresh = () => setRevision((n) => n + 1)
+  useEffect(() => {
+    const controller = new AbortController()
     setError('')
-    api('/me/balance')
+    api('/me/balance', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(7000)]) })
       .then((r) => r.json())
       .then((data) => {
-        if (active) setBalance(data.balance)
+        if (!controller.signal.aborted) setBalance(data.balance)
       })
       .catch((e) => {
-        if (active) setError(message(e, 'Не удалось загрузить баланс.', onExpired))
+        if (!controller.signal.aborted) setError(message(e, 'Не удалось загрузить баланс.', onExpired))
       })
-    return () => {
-      active = false
-    }
-  }, [profile.id, retry, onExpired])
-  if (draft)
+    return () => controller.abort()
+  }, [profile.id, revision, onExpired])
+  function startPost(next: Draft) {
+    setNotice('')
+    setDraft(next)
+    location.hash = 'wallet/post'
+  }
+  if (publication)
     return (
       <PostForm
         actor={profile.id}
         csrf={csrf}
         onExpired={onExpired}
         draft={draft}
-        onClose={() => setDraft(null)}
+        onClose={() => {
+          location.hash = 'wallet'
+        }}
         onSaved={(id) => {
-          setDraft(null)
           setNotice('Заявка №' + id + ' отправлена на проверку.')
-          setRetry((n) => n + 1)
+          setDraft({ kind: 'clip', url: '' })
+          refresh()
+          location.hash = 'wallet'
         }}
       />
     )
   return (
     <>
-      <div className={styles.balance}>
-        Ваш баланс
-        {error ? (
-          <div role="alert">
-            {error}{' '}
-            <button type="button" onClick={() => setRetry((n) => n + 1)}>
-              Повторить
-            </button>
+      <div className={ui.walletGrid}>
+        <section className={ui.pass} ref={pass} aria-label="Баланс участника">
+          <div className={ui.passFace}>
+            <div className={ui.passText}>
+              <div className={ui.balanceLabel}>
+                <ParticipantIcon name="wallet" />
+                Ваш баланс
+              </div>
+              {balance !== null ? (
+                <div className={ui.amount}>
+                  <strong data-long={String(balance).length > 5}>{balance.toLocaleString('ru-RU')}</strong>
+                  <span>PR-{coinLabel(balance)}</span>
+                </div>
+              ) : (
+                !error && <p role="status">Загружаем баланс…</p>
+              )}
+              {error && (
+                <p className={ui.balanceError} role="alert">
+                  {error}{' '}
+                  <button type="button" onClick={refresh}>
+                    Повторить
+                  </button>
+                </p>
+              )}
+            </div>
+            <div className={ui.coinArt} aria-hidden="true">
+              <div className={ui.coin}>
+                <span className={ui.coinFace}>
+                  <i className={ui.coinStamp} />
+                </span>
+              </div>
+              <i className={ui.mintStar} />
+            </div>
           </div>
-        ) : balance === null ? (
-          <p>Загружаем…</p>
-        ) : (
-          <>
-            <strong>{balance}</strong> коинов
-          </>
-        )}
+          <div className={ui.stub}>
+            <ScanLink className={ui.scanAction} />
+            <span className={ui.passId}>
+              {import.meta.env.MODE === 'participant-preview' ? 'Демопрофиль' : 'Участник'}{' '}
+              <b>№ {String(profile.id).padStart(4, '0')}</b>
+            </span>
+          </div>
+        </section>
+        <section className={ui.earn}>
+          <h2>Как заработать</h2>
+          <a className={ui.actionRow} href="#program">
+            <span className={ui.actionIcon}>
+              <ParticipantIcon name="ticket" />
+            </span>
+            <span>
+              <strong>Посетить событие</strong>
+              <small>Выбрать в программе форума</small>
+            </span>
+            <ParticipantIcon name="next" />
+          </a>
+          <button className={ui.actionRow} type="button" onClick={() => startPost({ kind: 'clip', url: '' })}>
+            <span className={ui.actionIcon} data-kind="post">
+              <ParticipantIcon name="post" />
+            </span>
+            <span>
+              <strong>Отправить публикацию</strong>
+              <small>Клип — 5 коинов, сторис — 1</small>
+            </span>
+            <ParticipantIcon name="next" />
+          </button>
+        </section>
       </div>
-      <small>ID участника · {profile.id}</small>
-      <button type="button" className={form.primary} onClick={() => setDraft({ kind: 'clip', url: '' })}>
-        Подать публикацию
-      </button>
-      <button type="button" onClick={() => setRetry((n) => n + 1)}>
-        Обновить баллы и историю
-      </button>
-      {notice && <p role="status">{notice}</p>}
-      <History key={retry} path="/me/history" onExpired={onExpired} onCorrect={setDraft} />
+      {showScanBar && (
+        <div className={ui.scanBar}>
+          <span>{balance === null ? 'Мои коины' : balance.toLocaleString('ru-RU') + ' PR'}</span>
+          <ScanLink className={ui.scanAction} />
+        </div>
+      )}
+      {notice && (
+        <p className={ui.notice} role="status">
+          <ParticipantIcon name="check" />
+          {notice}
+        </p>
+      )}
+      <History
+        key={revision}
+        path="/me/history"
+        onExpired={onExpired}
+        onCorrect={startPost}
+        onRefresh={refresh}
+      />
     </>
   )
 }

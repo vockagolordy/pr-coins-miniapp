@@ -2,6 +2,8 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { api, ApiError, submitAction } from './session'
 import styles from './Program.module.css'
 import layout from './Contest.module.css'
+import ui from './Participant.module.css'
+import { coinLabel, ParticipantIcon } from './ParticipantIcon'
 
 type Expired = { onExpired(): void }
 type Place = { place: number; balance: number }
@@ -159,28 +161,56 @@ function Places({ rows }: { rows: (Place & { name: string })[] }) {
 export function TopRanking({ onExpired }: Expired) {
   const { data, error, refresh } = useReport<Top>('/me/ranking', onExpired)
   return (
-    <section className={styles.list}>
+    <section className={ui.ranking}>
       {data && (
         <>
-          <div className={layout.own}>
+          <div className={ui.rankSummary}>
+            <span className={ui.rankIcon}>
+              <ParticipantIcon name="top" />
+            </span>
             {data.own ? (
               <>
-                <span>Ваше место</span>
-                <strong>{data.own.place}</strong>
-                <span>Баллы · {data.own.balance}</span>
+                <div>
+                  <small>Ваше место</small>
+                  <strong>{data.own.place.toLocaleString('ru-RU')}</strong>
+                </div>
+                <div className={ui.rankBalance}>
+                  <small>Ваш баланс</small>
+                  <b>
+                    {data.own.balance} {coinLabel(data.own.balance)}
+                  </b>
+                </div>
               </>
             ) : (
               <p>Вы исключены из рейтинга на время блокировки.</p>
             )}
           </div>
-          {data.top.length ? <Places rows={data.top} /> : <p>В рейтинге пока нет участников.</p>}
+          <div className={ui.sectionHeading}>
+            <h2>Лидеры</h2>
+            <button className={ui.textButton} type="button" onClick={refresh}>
+              <ParticipantIcon name="refresh" />
+              Обновить
+            </button>
+          </div>
+          {data.top.length ? (
+            <div className={ui.leaders}>
+              <Places rows={data.top} />
+            </div>
+          ) : (
+            <p className={ui.empty}>В рейтинге пока нет участников.</p>
+          )}
+          <a className={ui.resultsLink} href="#finals">
+            Итоги форума <ParticipantIcon name="next" />
+          </a>
         </>
       )}
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">Загружаем рейтинг…</p>}
-      <button type="button" onClick={refresh}>
-        Обновить рейтинг
-      </button>
+      {error && (
+        <button type="button" onClick={refresh}>
+          Повторить загрузку
+        </button>
+      )}
     </section>
   )
 }

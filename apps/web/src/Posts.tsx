@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { api, ApiError, submitAction } from './session'
 import styles from './Program.module.css'
+import ui from './Participant.module.css'
 
 export const kinds = { clip: 'ВК Клип', story: 'Сторис ВКонтакте' }
 type Kind = keyof typeof kinds
@@ -62,10 +63,13 @@ export function PostForm({
 }: Access & { draft: Draft; onSaved(id: number): void; onClose(): void }) {
   const [windows, setWindows] = useState<Window[] | null>(null)
   const [windowError, setWindowError] = useState('')
+  const [windowAttempt, setWindowAttempt] = useState(0)
+  const [kind, setKind] = useState<Kind>(draft.kind)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
+    setWindowError('')
     api('/me/posts/windows')
       .then((r) => r.json())
       .then((data) => {
@@ -77,7 +81,7 @@ export function PostForm({
     return () => {
       active = false
     }
-  }, [onExpired])
+  }, [onExpired, windowAttempt])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
@@ -98,17 +102,57 @@ export function PostForm({
     }
   }
   return (
-    <form className={styles.editor} onSubmit={submit}>
-      <h2>{draft.previous_id ? 'Исправление заявки №' + draft.previous_id : 'Публикация ВКонтакте'}</h2>
-      <p>
-        Добавьте отметку форума. После проверки за клип начисляется 5 коинов, за сторис — 1. За мероприятие
-        засчитывается до пяти сторис. Сторис должна быть доступна по ссылке для просмотра в один из периодов
-        проверки.
-      </p>
+    <form className={ui.postForm} onSubmit={submit}>
+      {draft.previous_id && <p>Исправление заявки №{draft.previous_id}</p>}
+      <fieldset disabled={busy} className={ui.postFields}>
+        <legend>Тип публикации</legend>
+        <div className={ui.kindOptions}>
+          {(['clip', 'story'] as const).map((item) => (
+            <label key={item}>
+              <input
+                type="radio"
+                name="kind"
+                value={item}
+                checked={kind === item}
+                onChange={() => setKind(item)}
+              />
+              <span>{item === 'clip' ? 'Клип' : 'Сторис'}</span>
+              <b>+{item === 'clip' ? 5 : 1} PR</b>
+            </label>
+          ))}
+        </div>
+        <label className={ui.inputLabel}>
+          Ссылка ВКонтакте
+          <input
+            type="url"
+            name="url"
+            required
+            maxLength={2048}
+            defaultValue={draft.url}
+            placeholder="https://vk.com/…"
+            autoCapitalize="none"
+            spellCheck={false}
+          />
+        </label>
+        <p>
+          Добавьте отметку форума в публикацию.
+          {kind === 'story' &&
+            ' Сторис должна быть доступна во время проверки. За форум засчитывается до пяти сторис.'}
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <div className={ui.formActions}>
+          <button type="submit" className={ui.primaryLink}>
+            {busy ? 'Отправляем…' : 'Отправить на проверку'}
+          </button>
+          <button type="button" onClick={onClose}>
+            Отмена
+          </button>
+        </div>
+      </fieldset>
       {windows &&
         (windows.length ? (
           <details>
-            <summary>Часы проверки и сроки подачи (МСК)</summary>
+            <summary>Сроки подачи и проверки · МСК</summary>
             <ul>
               {windows.map((w) => (
                 <li key={w.starts_at}>
@@ -123,34 +167,14 @@ export function PostForm({
         ) : (
           <p>Окна приёма пока не назначены.</p>
         ))}
-      {windowError && <p role="alert">{windowError}</p>}
-      <fieldset disabled={busy}>
-        <label>
-          Тип публикации
-          <select name="kind" defaultValue={draft.kind}>
-            <option value="clip">{kinds.clip}</option>
-            <option value="story">{kinds.story}</option>
-          </select>
-        </label>
-        <label>
-          Ссылка ВКонтакте
-          <input
-            type="url"
-            name="url"
-            required
-            maxLength={2048}
-            defaultValue={draft.url}
-            placeholder="https://vk.com/…"
-          />
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" className={styles.primary}>
-          {busy ? 'Отправляем…' : 'Отправить на проверку'}
-        </button>{' '}
-        <button type="button" onClick={onClose}>
-          Назад
-        </button>
-      </fieldset>
+      {windowError && (
+        <div>
+          <p role="alert">{windowError}</p>
+          <button type="button" onClick={() => setWindowAttempt((n) => n + 1)}>
+            Обновить сроки
+          </button>
+        </div>
+      )}
     </form>
   )
 }

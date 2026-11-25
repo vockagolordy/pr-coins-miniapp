@@ -28,6 +28,7 @@ const demo =
 let launch: Promise<string> | undefined
 
 async function loadLaunchData() {
+  if (import.meta.env.MODE === 'participant-preview') return ''
   if (demo && new URLSearchParams(location.search).has('telegram')) {
     return initialHash.get('demoData') ?? ''
   }

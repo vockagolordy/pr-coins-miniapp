@@ -1,17 +1,25 @@
+:global(:root) {
+  --ink: #1B1B1B;
+  --purple: #7200A3;
+  --paper: #EEEEEE;
+  --cream: #FFF8C1;
+  --line: color-mix(in srgb, var(--ink) 26%, var(--paper));
+  --body-font: Coolvetica, "Segoe UI", Arial, sans-serif;
+  --heading-font: Onder, "Arial Black", Arial, sans-serif;
+  --accent-font: "Argent CF", Georgia, serif;
+}
 * {
   box-sizing: border-box;
 }
 :global(body) {
   margin: 0;
-  background: #edf1ec;
-  color: #172d2a;
+  background: var(--paper);
+  color: var(--ink);
   font:
-    1rem / 1.5 Inter,
-    "Segoe UI",
-    sans-serif;
+    1rem / 1.5 var(--body-font);
 }
 .shell {
-  background: #fafbf7;
+  background: var(--paper);
   max-width: 34rem;
   min-height: 100dvh;
   margin: auto;
@@ -23,18 +31,10 @@
   align-items: center;
   gap: 0.65rem;
   padding: 1rem 1.25rem;
-  border-bottom: 1px solid #ced9d0;
+  border-bottom: 1px solid var(--line);
   font-weight: 750;
 }
-.coin {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: #18463b;
-  color: #f3dd80;
-}
+
 .shell main {
   flex: 1;
   padding: 1.25rem;
@@ -43,17 +43,17 @@
   display: flex;
   align-items: center;
   gap: 0.55rem;
-  color: #405950;
+  color: var(--ink);
   font-size: 0.9rem;
 }
 .connection i {
   width: 0.6rem;
   height: 0.6rem;
   border-radius: 50%;
-  background: #986927;
+  background: var(--ink);
 }
 .connection i[data-ready="true"] {
-  background: #33755a;
+  background: var(--purple);
 }
 .picker {
   display: grid;
@@ -65,24 +65,19 @@
 .shell button {
   font: inherit;
   padding: 0.65rem;
-  border: 1px solid #899f93;
+  border: 1px solid var(--line);
   border-radius: 0.55rem;
   color: inherit;
-  background: white;
+  background: var(--paper);
 }
 .shell button {
   margin-top: 0.75rem;
   cursor: pointer;
 }
-.content h1 {
-  margin-bottom: 0.6rem;
-  font:
-    600 2.4rem / 1.15 Georgia,
-    serif;
-}
+
 .content p {
   margin: 0;
-  color: #496157;
+  color: var(--ink);
 }
 .shell nav {
   position: sticky;
@@ -90,8 +85,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.15rem;
-  background: #fafbf7;
-  border-top: 1px solid #ced9d0;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
   padding: 0.45rem 0.35rem max(0.45rem, env(safe-area-inset-bottom));
 }
 .shell a {
@@ -100,34 +95,193 @@
   display: grid;
   place-items: center;
   text-decoration: none;
-  color: #21483d;
+  color: var(--purple);
   border-radius: 0.5rem;
   padding: 0.3rem;
   font-size: 0.88rem;
 }
 .shell a[aria-current] {
-  background: #dce9dd;
+  background: var(--cream);
   font-weight: 700;
 }
 .shell :focus-visible {
-  outline: 3px solid #935612;
+  outline: 3px solid var(--purple);
   outline-offset: 2px;
 }
 .picker input {
   font: inherit;
   padding: 0.75rem;
-  border: 1px solid #899f93;
+  border: 1px solid var(--line);
   border-radius: 0.55rem;
 }
 .balance {
-  background: #18463b;
-  color: #fff9dc;
+  background: var(--purple);
+  color: var(--cream);
   border-radius: 1rem;
   padding: 1.25rem;
 }
-.balance strong {
-  display: block;
-  font:
-    600 3.2rem / 1.2 Georgia,
-    serif;
+
+
+.header {
+  font-size: 1.125rem;
+  padding-block: 1.15rem;
 }
+
+.header .helpLink {
+  flex: none;
+  margin-left: auto;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.identity {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.content h1 {
+  margin: 0.5rem 0 1.25rem;
+  font:
+    720 clamp(2rem, 7vw, 2.65rem) / 1.2 var(--heading-font);
+  letter-spacing: normal;
+}
+.balance {
+  padding: 1.35rem;
+  background: var(--purple);
+  color: var(--paper);
+}
+.balanceLabel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.balanceLabel small {
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+}
+.amount {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.65rem 0 1.4rem;
+}
+.amount strong {
+  font:
+    680 clamp(2.35rem, 11vw, 4rem) / 1.15 var(--body-font);
+  letter-spacing: -0.06em;
+  overflow-wrap: anywhere;
+}
+.amount span {
+  color: var(--cream);
+  font-weight: 650;
+}
+.balance p {
+  color: var(--paper);
+}
+.shell .scanAction {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 700;
+  padding: 0.8rem;
+}
+.shell .postAction {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: left;
+  border-color: var(--line);
+  border-radius: 0.85rem;
+  padding: 1rem;
+}
+.postAction small {
+  display: block;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.postIcon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  background: var(--cream);
+  border-radius: 0.65rem;
+  flex-shrink: 0;
+}
+.shell .refresh,
+.shell .secondaryLink {
+  color: var(--purple);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  min-height: 44px;
+}
+.shell .refresh {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+}
+.shell .tab {
+  gap: 0.25rem;
+  align-content: center;
+  min-height: 3.4rem;
+  font-weight: 600;
+}
+.content [role="alert"] {
+  margin-block: 0.6rem;
+  padding: 0.75rem;
+  border-left: 3px solid var(--purple);
+  color: var(--ink);
+  background: var(--cream);
+}
+.shell button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+@media (min-width: 36rem) {
+  .shell {
+    border-inline: 1px solid var(--line);
+  }
+  .shell main,
+  .header {
+    padding-inline: 1.75rem;
+  }
+}
+
+.logo, .splashMark {
+  display: block;
+  background: url('./assets/forum-logo.png') center / contain no-repeat;
+}
+.logo { width: 3.4rem; height: 2rem; flex: none; }
+.header { background: var(--ink); color: var(--cream); }
+.header .helpLink { color: var(--cream); }
+.shell :is(h1,h2,h3) { font-family: var(--heading-font); overflow-wrap: anywhere; }
+.amount span { font: italic 1.45rem var(--accent-font); }
+.shell a[aria-current] { color: var(--cream); background: var(--purple); }
+.balance button { color: var(--ink); }
+.splash {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: min(65dvh, 30rem);
+  padding: 2rem 1rem;
+  border-radius: 1rem;
+  background: var(--purple);
+  color: var(--cream);
+}
+.splash::before, .splash::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+}
+.splash::before { width: 14rem; height: 14rem; left: -8rem; bottom: -6rem; background: url('./assets/halftone.png') center / contain no-repeat; }
+.splash::after { width: 2.25rem; height: 2.25rem; top: 12%; right: 12%; background: url('./assets/star.png') center / contain no-repeat; }
+.splashMark { width: min(65%, 14rem); aspect-ratio: 1.9; }
+.splash b { font: 750 clamp(1.5rem, 6vw, 2.25rem)/1.3 var(--heading-font); }
+.splash p { color: var(--paper); margin-top: .8rem; }

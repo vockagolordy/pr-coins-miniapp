@@ -6,13 +6,13 @@
 .table th,
 .table td {
   padding: 0.65rem 0.4rem;
-  border-bottom: 1px solid #d4dfd5;
+  border-bottom: 1px solid var(--line);
   text-align: left;
   overflow-wrap: anywhere;
 }
 .table th {
   font-size: 0.85rem;
-  color: #405950;
+  color: var(--ink);
 }
 .table :is(th, td):last-child {
   text-align: right;
@@ -21,16 +21,15 @@
   display: grid;
   gap: 0.2rem;
   padding: 1rem 1.25rem;
-  background: #18463b;
-  color: white;
+  background: var(--purple);
+  color: var(--paper);
   border-radius: 0.85rem;
 }
 .own strong {
   font:
-    600 2.8rem / 1.1 Georgia,
-    serif;
-  color: white;
+    600 2.8rem / 1.1 var(--heading-font);
+  color: var(--paper);
 }
 .own p {
-  color: white;
+  color: var(--paper);
 }
