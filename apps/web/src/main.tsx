@@ -164,6 +164,7 @@ if (!root) throw new Error('Missing app root')
 createRoot(root).render(
   local &&
     !new URLSearchParams(location.search).has('telegram') &&
+    !new URLSearchParams(location.search).has('team') &&
     !new URLSearchParams(location.search).has('qr') ? (
     <App />
   ) : (

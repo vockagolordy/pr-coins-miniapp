@@ -27,26 +27,21 @@ docker compose -f compose.deploy.yaml ps -a
 
 ## Подготовка мероприятия
 
-Добавьте служебных пользователей до их первого входа. Роль закрепляется при создании профиля. Выполните команды в Bash для каждого администратора, организатора и волонтёра.
+Настройте Main Mini App в BotFather. Передайте ответственному ссылку `https://t.me/<имя_бота>?startapp=team`. Он отправляет заявку на роль организатора и сообщает её номер владельцу проекта по заранее известному контакту. После сверки личности и номера запустите из корня проекта, подставив этот номер:
 
 ```bash
-read -r -p 'Telegram ID: ' telegram_id
-read -r -p 'Роль (admin, organizer, volunteer): ' staff_role
-docker compose -f compose.deploy.yaml exec -T db psql -X -U prcoins_owner -d prcoins \
-  -v ON_ERROR_STOP=1 -v telegram_id="$telegram_id" -v role="$staff_role" <<'SQL'
-WITH staff AS (
-    INSERT INTO users(telegram_id, role)
-    VALUES (:'telegram_id'::bigint, :'role')
-    RETURNING id, role
-), entry AS (
-    INSERT INTO user_logs(user_id, event, details)
-    SELECT id, 'role_assigned', jsonb_build_object('role', role) FROM staff
-    RETURNING id, user_id, details
-)
-INSERT INTO audit_log(action, object_type, object_id, user_log_id, new_values)
-SELECT 'role_assigned', 'user', user_id, id, details FROM entry;
-SQL
+docker compose -f compose.deploy.yaml run --rm --no-deps migrate python -m packages.db.team_admin НОМЕР_ЗАЯВКИ
 ```
+
+Команда использует учётную запись владельца БД и выводит внутренний ID назначенного админа. Сохраните его для восстановления. При действующем администраторе первичное назначение закрыто. Администратор повторно открывает Mini App и копирует общую ссылку в разделе «Команда». Заявку по сверенной личности и номеру можно одобрить или отклонить. Числовые Telegram ID сотрудников собирать не требуется.
+
+При потере доступа админа владелец проекта независимо проверяет нового ответственного, получает номер его заявки организатора и внутренний ID прежнего админа. Следующая команда отключает прежнего админа, отзывает его сессии и назначает нового в одной транзакции:
+
+```bash
+docker compose -f compose.deploy.yaml run --rm --no-deps migrate python -m packages.db.team_admin НОВАЯ_ЗАЯВКА --replace-admin ВНУТРЕННИЙ_ID --reason "Передача доступа после проверки владельцем"
+```
+
+Миграция 0007 переводит прежние незавершённые профили участников без блокировки, заявок за публикации и начислений в состояние выбора роли и фиксирует переход в журналах. Зарегистрированные участники и служебные роли сохраняются. За время обновления остановите старые процессы API и бота перед применением миграции и выдачей прав. Затем запустите новую версию всех сервисов.
 
 Создайте программу и пункты выдачи в интерфейсе организатора или администратора. Для приёма заявок задайте в `post_windows` начало `starts_at` и конец `ends_at` с часовым поясом. Для отдельного срока сторис используйте `story_ends_at`. Награды и лимиты хранятся в `event_settings`. [Схема БД](../packages/db/migrations/versions).
 

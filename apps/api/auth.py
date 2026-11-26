@@ -38,7 +38,7 @@ class Registration(BaseModel):
 class Profile(BaseModel):
     id: int
     telegram_id: int
-    role: Literal["participant", "volunteer", "organizer", "admin"]
+    role: Literal["participant", "volunteer", "organizer", "admin"] | None
     full_name: str | None
     registered_at: datetime | None
 
@@ -80,12 +80,14 @@ DB = Annotated[AsyncConnection, Depends(connection, scope="function")]
 async def current_profile(request: Request, response: Response, db: DB) -> Profile:
     token = request.cookies.get(COOKIE, "")
     session_hash = hashlib.sha256(token.encode()).digest()
+    # Hold the actor row until a mutation commits. Disabling access takes the same lock.
+    lock = "FOR NO KEY UPDATE OF users" if request.method not in {"GET", "HEAD"} else ""
     row = (
         (
             await db.execute(
                 text(f"""
         SELECT {FIELDS} FROM users JOIN sessions ON sessions.user_id=users.id
-        WHERE token_hash=:hash AND expires_at > now() AND revoked_at IS NULL
+        WHERE token_hash=:hash AND expires_at > now() AND revoked_at IS NULL AND NOT access_disabled {lock}
     """),
                 {"hash": session_hash},
             )
@@ -93,7 +95,15 @@ async def current_profile(request: Request, response: Response, db: DB) -> Profi
         .mappings()
         .one_or_none()
     )
-    if row is None:
+    if row is None or (
+        lock
+        and not await db.scalar(
+            text(
+                "SELECT EXISTS(SELECT FROM sessions WHERE token_hash=:hash AND revoked_at IS NULL AND expires_at>clock_timestamp())"
+            ),
+            {"hash": session_hash},
+        )
+    ):
         raise denied(401, "invalid_session", "Войдите через Telegram.")
     csrf = csrf_token(token)
     if request.method not in {"GET", "HEAD"}:
@@ -110,6 +120,8 @@ Current = Annotated[Profile, Depends(current_profile)]
 
 def registered_roles(*roles: str):
     def require(profile: Current):
+        if profile.role is None:
+            raise denied(403, "registration_required", "Завершите регистрацию.")
         if profile.role not in roles:
             raise denied(403, "role_forbidden", "Для вашей роли действие недоступно.")
         if not profile.registered_at:
@@ -129,22 +141,25 @@ async def login(payload: Login, request: Request, response: Response, db: DB):
         uid = telegram_user_id(payload.init_data, secret)
     except ValueError, RecursionError:
         raise denied(401, "invalid_init_data", "Данные Telegram недействительны.") from None
-    created = await db.scalar(
+    await db.execute(
         text("""
-        INSERT INTO users (telegram_id, role) VALUES (:uid, 'participant')
-        ON CONFLICT (telegram_id) DO NOTHING RETURNING id
+        INSERT INTO users (telegram_id) VALUES (:uid)
+        ON CONFLICT (telegram_id) DO NOTHING
     """),
         {"uid": uid},
     )
-    if created is not None:
-        await record_user_action(
-            db, user_id=created, actor_id=None, action="role_assigned", reason="Default participant role"
-        )
     profile = (
-        (await db.execute(text(f"SELECT {FIELDS} FROM users WHERE telegram_id=:uid"), {"uid": uid}))
+        (
+            await db.execute(
+                text(f"SELECT {FIELDS}, access_disabled FROM users WHERE telegram_id=:uid FOR SHARE"),
+                {"uid": uid},
+            )
+        )
         .mappings()
         .one()
     )
+    if profile["access_disabled"]:
+        raise denied(403, "access_disabled", "Служебный доступ отключён. Обратитесь к администратору.")
     token = secrets.token_urlsafe(32)
     await db.execute(
         text("""
@@ -178,11 +193,15 @@ async def me(profile: Current) -> Profile:
 @router.post("/me/registration", response_model=Profile)
 async def register(payload: Registration, profile: Current, db: DB):
     params = {"uid": profile.id, "name": payload.full_name}
+    if await db.scalar(
+        text("SELECT EXISTS(SELECT FROM team_requests WHERE user_id=:uid AND status='pending')"), params
+    ):
+        raise denied(409, "team_request_pending", "Сначала отзовите заявку в команду.")
     row = (
         (
             await db.execute(
                 text(f"""
-        UPDATE users SET full_name=:name, registered_at=clock_timestamp()
+        UPDATE users SET full_name=:name, role=coalesce(role,'participant'), registered_at=clock_timestamp()
         WHERE id=:uid AND registered_at IS NULL RETURNING {FIELDS}
     """),
                 params,
@@ -192,6 +211,14 @@ async def register(payload: Registration, profile: Current, db: DB):
         .one_or_none()
     )
     if row is not None:
+        if profile.role is None:
+            await record_user_action(
+                db,
+                user_id=profile.id,
+                actor_id=profile.id,
+                action="role_assigned",
+                reason="Регистрация участника",
+            )
         await record_user_action(
             db, user_id=profile.id, actor_id=profile.id, action="registered", reason="Registration completed"
         )

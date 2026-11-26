@@ -2,7 +2,7 @@ import { roles, type Role } from './navigation'
 
 export interface Profile {
   id: number
-  role: Role
+  role: Role | null
   full_name: string | null
   registered_at: string | null
 }
@@ -92,7 +92,8 @@ export async function api(path: string, options: RequestInit = {}) {
 export async function session(response: Response) {
   const profile: Profile = await response.json()
   const csrf = response.headers.get('X-CSRF-Token')
-  if (!csrf || !Object.hasOwn(roles, profile.role)) throw new Error('Некорректный ответ сервера.')
+  if (!csrf || (profile.role !== null && !Object.hasOwn(roles, profile.role)))
+    throw new Error('Некорректный ответ сервера.')
   return { profile, csrf }
 }
 

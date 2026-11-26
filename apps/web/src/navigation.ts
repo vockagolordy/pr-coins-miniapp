@@ -6,6 +6,7 @@ export const roles = {
 }
 export type Role = keyof typeof roles
 export const sections = {
+  team: ['Команда', 'Заявки и доступ сотрудников.'],
   wallet: ['Баллы', 'Здесь появятся ваш баланс и история начислений.'],
   program: ['Программа', 'Здесь появится расписание форума.'],
   top: ['Топ-10', 'Здесь появятся места и баллы участников.'],
@@ -31,6 +32,7 @@ const staff: Section[] = [
   'statistics',
   'operations',
   'finals',
+  'team',
 ]
 export const menus: Record<Role, Section[]> = {
   participant: ['wallet', 'scan', 'program', 'top', 'finals', 'help'],

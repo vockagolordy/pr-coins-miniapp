@@ -12,6 +12,7 @@ import { TopRanking, StaffRanking, ActivityStats, Operations } from './Contest'
 import { Scanner } from './Scanner'
 import { QrDesk } from './QrDesk'
 import { entryCode, validCode } from './qr'
+import { TeamApplication, TeamDesk, type Ticket } from './Team'
 
 type Session = Awaited<ReturnType<typeof session>>
 const bot = import.meta.env.VITE_BOT_USERNAME
@@ -27,10 +28,15 @@ export function RegistrationApp() {
   const [saving, setSaving] = useState(false)
   const [rescan, setRescan] = useState(false)
   const [hash, setHash] = useState(location.hash.slice(1))
+  const [teamEntry, setTeamEntry] = useState(
+    new URLSearchParams(location.search).has('team') ||
+      new URLSearchParams(location.search).get('tgWebAppStartParam') === 'team',
+  )
+  const [ticket, setTicket] = useState<Ticket | null>(null)
   const reauthenticate = useCallback(() => retry((n) => n + 1), [])
   const profile = current?.profile
   const staff = profile?.role === 'admin' || profile?.role === 'organizer'
-  const menu = profile?.registered_at ? menus[profile.role] : []
+  const menu = profile?.registered_at && profile.role ? menus[profile.role] : []
   const scanRoute = hash.startsWith('scan/') && profile?.role === 'participant'
   const publication = profile?.role === 'participant' && hash === 'wallet/post'
   const active = scanRoute ? 'scan' : publication ? 'wallet' : (menu.find((key) => key === hash) ?? menu[0])
@@ -75,7 +81,12 @@ export function RegistrationApp() {
           }
         }
         const next = await session(response)
+        const application: Ticket | null =
+          next.profile.role === null ? await (await api('/me/team-request')).json() : null
         if (cancelled) return
+        setTicket(application)
+        if (application?.status === 'pending' || new URLSearchParams(data).get('start_param') === 'team')
+          setTeamEntry(true)
         if (isLaunch) {
           history.replaceState(null, '', location.pathname + location.search)
           setHash('')
@@ -90,6 +101,9 @@ export function RegistrationApp() {
         if (e instanceof ApiError && e.status === 401) {
           setPhase('guest')
           if (await launchData()) setError('Откройте Mini App заново из Telegram.')
+        } else if (e instanceof ApiError && e.status === 403) {
+          setPhase('guest')
+          setError(e.message)
         } else {
           setPhase('error')
           setError(e instanceof ApiError ? e.message : 'Не удалось подключиться. Проверяем связь…')
@@ -116,7 +130,7 @@ export function RegistrationApp() {
       sessionStorage.removeItem(draftKey(next.profile.id))
       setCurrent(next)
       setRescan(next.profile.role === 'participant')
-      location.hash = menus[next.profile.role][0]
+      if (next.profile.role) location.hash = menus[next.profile.role][0]
     } catch (e) {
       if (e instanceof ApiError && (e.status === 401 || e.status === 409)) retry((n) => n + 1)
       else setError(e instanceof ApiError ? e.message : 'Не удалось сохранить ФИО. Повторите попытку.')
@@ -125,12 +139,19 @@ export function RegistrationApp() {
     }
   }
 
-  if (phase !== 'ready' || !profile || !current || !profile.registered_at) {
+  if (
+    phase !== 'ready' ||
+    !profile ||
+    !current ||
+    !profile.registered_at ||
+    !profile.role ||
+    (teamEntry && participant)
+  ) {
     const titles = {
       guest: 'Вход через Telegram',
       loading: 'Пиар-коины',
       error: 'Нет связи',
-      ready: 'Регистрация',
+      ready: teamEntry ? 'Вход в команду' : 'Регистрация',
     }
     return (
       <ParticipantLayout page={phase} title={titles[phase]}>
@@ -153,7 +174,11 @@ export function RegistrationApp() {
                   className={ui.primaryLink}
                   href={
                     botLink +
-                    (launchCode && validCode(launchCode) ? '?startapp=qr_' + launchCode : '?start=register')
+                    (teamEntry
+                      ? '?startapp=team'
+                      : launchCode && validCode(launchCode)
+                        ? '?startapp=qr_' + launchCode
+                        : '?start=register')
                   }
                 >
                   Открыть в Telegram
@@ -161,32 +186,53 @@ export function RegistrationApp() {
               )}
             </>
           )}
-          {phase === 'ready' && profile && (
-            <>
-              <p>
-                {qrEntry
-                  ? 'Укажите ФИО, затем снова отсканируйте QR-код у волонтёра.'
-                  : 'Укажите ФИО, чтобы получать коины и участвовать в рейтинге.'}
-              </p>
-              <form onSubmit={register}>
-                <label className={ui.inputLabel}>
-                  Фамилия, имя и отчество
-                  <input
-                    autoComplete="name"
-                    maxLength={200}
-                    required
-                    value={name}
-                    onChange={(e) => {
-                      setName(e.target.value)
-                      sessionStorage.setItem(draftKey(profile.id), e.target.value)
-                    }}
-                  />
-                </label>
-                <button className={ui.primaryLink} type="submit" disabled={!name.trim() || saving}>
-                  {saving ? 'Сохраняем…' : 'Завершить регистрацию'}
-                </button>
-              </form>
-            </>
+          {phase === 'ready' && current && teamEntry && (profile?.role === null || participant) ? (
+            <TeamApplication
+              csrf={current.csrf}
+              ticket={ticket}
+              assigned={participant}
+              onTicket={setTicket}
+              onRefresh={reauthenticate}
+              onBack={() => setTeamEntry(false)}
+            />
+          ) : (
+            phase === 'ready' &&
+            profile && (
+              <>
+                <p>
+                  {qrEntry
+                    ? 'Укажите ФИО, затем снова отсканируйте QR-код у волонтёра.'
+                    : 'Укажите ФИО, чтобы получать коины и участвовать в рейтинге.'}
+                </p>
+                <form onSubmit={register}>
+                  <label className={ui.inputLabel}>
+                    Фамилия, имя и отчество
+                    <input
+                      autoComplete="name"
+                      maxLength={200}
+                      required
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value)
+                        sessionStorage.setItem(draftKey(profile.id), e.target.value)
+                      }}
+                    />
+                  </label>
+                  <button className={ui.primaryLink} type="submit" disabled={!name.trim() || saving}>
+                    {saving
+                      ? 'Сохраняем…'
+                      : profile.role
+                        ? 'Завершить регистрацию'
+                        : 'Участвовать в конкурсе'}
+                  </button>
+                </form>
+                {profile.role === null && (
+                  <button type="button" onClick={() => setTeamEntry(true)}>
+                    Войти в команду
+                  </button>
+                )}
+              </>
+            )
           )}
           {error && <p role="alert">{error}</p>}
         </section>
@@ -265,7 +311,15 @@ export function RegistrationApp() {
         {active && (
           <>
             <h1>{sections[active][0]}</h1>
-            {active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? (
+            {active === 'team' && staff ? (
+              <TeamDesk
+                actor={profile.id}
+                admin={profile.role === 'admin'}
+                csrf={current.csrf}
+                botLink={botLink}
+                onExpired={reauthenticate}
+              />
+            ) : active === 'qr' || (active === 'points' && profile.role === 'volunteer') ? (
               <QrDesk staff={staff} actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'posts' && staff ? (
               <Moderation actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />

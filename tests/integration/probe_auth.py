@@ -111,7 +111,7 @@ def verify():
             profiles = list(pool.map(lambda c: c.login(uid), (a, b)))
         assert profiles[0] == profiles[1]
         profile = profiles[0]
-        assert profile["role"] == "participant" and profile["registered_at"] is None
+        assert profile["role"] is None and profile["registered_at"] is None
         assert b.call("/me") == profile
         assert a.call("/me/balance", 403)["detail"]["code"] == "registration_required"
         name = {"full_name": "Иванов Иван Иванович"}

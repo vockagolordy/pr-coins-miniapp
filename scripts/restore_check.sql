@@ -16,4 +16,7 @@ SELECT id, encode(sha256(convert_to(to_jsonb(l)::text, 'UTF8')), 'hex')
 FROM user_logs l ORDER BY id;
 SELECT id, encode(sha256(convert_to(to_jsonb(a)::text, 'UTF8')), 'hex')
 FROM audit_log a ORDER BY id;
+SELECT id, role, access_disabled FROM users ORDER BY id;
+SELECT code, encode(sha256(convert_to(to_jsonb(r)::text, 'UTF8')), 'hex')
+FROM team_requests r ORDER BY code;
 COMMIT;
