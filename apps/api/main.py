@@ -20,6 +20,7 @@ from apps.api.posts import router as posts_router
 from apps.api.program import router as program_router
 from apps.api.qr import router as qr_router
 from apps.api.ranking import router as ranking_router
+from apps.api.request_limits import RequestLimits
 from apps.api.team import router as team_router
 from packages.db.connection import create_engine
 
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Пиар-коины", lifespan=lifespan)
+app.add_middleware(RequestLimits)
 app.include_router(auth_router)
 app.include_router(awards_router)
 app.include_router(program_router)

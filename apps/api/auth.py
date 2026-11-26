@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import os
+import re
 import secrets
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Annotated, Literal
@@ -11,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_seri
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
-from apps.api.telegram_auth import telegram_user_id
+from apps.api.telegram_auth import validate_launch
 from packages.db.ledger import record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Authentication"])
@@ -134,11 +135,12 @@ def registered_roles(*roles: str):
 @router.post("/auth/telegram", response_model=Profile)
 async def login(payload: Login, request: Request, response: Response, db: DB):
     secure = check_origin(request)
-    secret = os.getenv("BOT_TOKEN")
-    if not secret:
+    bot_id = os.getenv("TELEGRAM_BOT_ID", "")
+    local_key = (os.getenv("PRCOINS_REVIEW_KEY") or None) if not secure else None
+    if not local_key and not re.fullmatch(r"[1-9][0-9]{0,15}", bot_id):
         raise denied(503, "auth_unconfigured", "Вход пока не настроен.")
     try:
-        uid = telegram_user_id(payload.init_data, secret)
+        launch = validate_launch(payload.init_data, bot_id=bot_id, local_key=local_key)
     except ValueError, RecursionError:
         raise denied(401, "invalid_init_data", "Данные Telegram недействительны.") from None
     await db.execute(
@@ -146,13 +148,13 @@ async def login(payload: Login, request: Request, response: Response, db: DB):
         INSERT INTO users (telegram_id) VALUES (:uid)
         ON CONFLICT (telegram_id) DO NOTHING
     """),
-        {"uid": uid},
+        {"uid": launch.user_id},
     )
     profile = (
         (
             await db.execute(
                 text(f"SELECT {FIELDS}, access_disabled FROM users WHERE telegram_id=:uid FOR SHARE"),
-                {"uid": uid},
+                {"uid": launch.user_id},
             )
         )
         .mappings()
@@ -161,12 +163,41 @@ async def login(payload: Login, request: Request, response: Response, db: DB):
     if profile["access_disabled"]:
         raise denied(403, "access_disabled", "Служебный доступ отключён. Обратитесь к администратору.")
     token = secrets.token_urlsafe(32)
+    session_hash = hashlib.sha256(token.encode()).digest()
+    consumed = await db.scalar(
+        text("""
+        INSERT INTO telegram_launches(fingerprint,expires_at,session_hash)
+        SELECT :fingerprint,:expires,:session_hash WHERE clock_timestamp()<:expires
+        ON CONFLICT (fingerprint) DO NOTHING RETURNING true
+        """),
+        {"fingerprint": launch.fingerprint, "expires": launch.expires_at, "session_hash": session_hash},
+    )
+    if not consumed:
+        cookie = request.cookies.get(COOKIE, "")
+        active = await db.scalar(
+            text("""
+            SELECT EXISTS(SELECT FROM telegram_launches l JOIN sessions s ON s.token_hash=l.session_hash
+            WHERE l.fingerprint=:fingerprint AND s.token_hash=:hash AND s.user_id=:uid
+              AND l.expires_at>clock_timestamp() AND s.expires_at>clock_timestamp() AND s.revoked_at IS NULL)
+            """),
+            {
+                "fingerprint": launch.fingerprint,
+                "hash": hashlib.sha256(cookie.encode()).digest(),
+                "uid": profile["id"],
+            },
+        )
+        if not active:
+            raise denied(401, "launch_used", "Откройте Mini App заново из Telegram.")
+        response.headers["X-CSRF-Token"] = csrf_token(cookie)
+        response.headers["Cache-Control"] = "no-store"
+        return profile
+    await db.execute(text("DELETE FROM telegram_launches WHERE expires_at<=clock_timestamp()"))
     await db.execute(
         text("""
         INSERT INTO sessions(token_hash, user_id, expires_at) VALUES (:hash, :uid, :expires)
     """),
         {
-            "hash": hashlib.sha256(token.encode()).digest(),
+            "hash": session_hash,
             "uid": profile["id"],
             "expires": datetime.now(UTC) + LIFETIME,
         },

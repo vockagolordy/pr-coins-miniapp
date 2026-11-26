@@ -25,6 +25,7 @@ TOKEN = secrets.token_hex(32)
 
 def launch_data(uid, age=0):
     fields = {
+        "query_id": secrets.token_hex(16),
         "user": json.dumps({"id": uid, "first_name": "Demo"}),
         "signature": "test",
         "auth_date": str(int(time.time()) - age),
@@ -96,7 +97,10 @@ async def check_storage(profile_id, raw_cookie):
 
 def verify():
     uid = 2**40 + secrets.randbelow(2**35)
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         a, b = Client(server), Client(server)
         a.call("/me", 401)
         for invalid in (
@@ -107,6 +111,19 @@ def verify():
         ):
             a.call("/auth/telegram", 401, {"initData": invalid})
         a.call("/auth/telegram", 403, {"initData": launch_data(uid)}, Origin="https://example.org")
+        data = launch_data(uid)
+        a.call("/auth/telegram", data={"initData": data})
+        token = next(iter(a.jar)).value
+        reordered = "&".join(reversed(data.split("&")))
+        a.call("/auth/telegram", data={"initData": reordered})
+        assert next(iter(a.jar)).value == token
+        b.call("/auth/telegram", 401, {"initData": reordered})
+        with ThreadPoolExecutor() as pool:
+            same = launch_data(uid)
+            results = list(
+                pool.map(lambda c: c.call("/auth/telegram", (200, 401), {"initData": same}), (a, b))
+            )
+        assert sum("role" in result for result in results) == 1
         with ThreadPoolExecutor() as pool:
             profiles = list(pool.map(lambda c: c.login(uid), (a, b)))
         assert profiles[0] == profiles[1]

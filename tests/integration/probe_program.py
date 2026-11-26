@@ -38,7 +38,10 @@ async def check_audit(entry_id):
 
 
 def verify():
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, organizer, volunteer, attendee = (Client(server) for _ in range(4))
         for user, uid in zip((admin, organizer, volunteer, attendee), range(990001, 990005)):
             user.login(uid)

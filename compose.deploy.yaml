@@ -2,9 +2,7 @@ name: prcoins
 
 x-runtime: &runtime
   APP_ENV: production
-  ENABLE_LOCAL_SESSIONS: "0"
   MINI_APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN}
-  BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN}
 
 services:
   db:
@@ -29,7 +27,9 @@ services:
       file: compose.local.yaml
       service: api
     image: prcoins-backend
-    environment: *runtime
+    environment:
+      <<: *runtime
+      TELEGRAM_BOT_ID: ${TELEGRAM_BOT_ID:?Set TELEGRAM_BOT_ID}
     restart: unless-stopped
 
   web:
@@ -55,7 +55,9 @@ services:
       service: bot
     image: prcoins-backend
     profiles: !override []
-    environment: *runtime
+    environment:
+      <<: *runtime
+      BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN}
     restart: unless-stopped
 
 volumes:

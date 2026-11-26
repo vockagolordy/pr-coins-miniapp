@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from math import ceil
 from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
@@ -24,6 +25,8 @@ from packages.db.ledger import queue_post_notice, record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Publications"])
 Kind = Literal["clip", "story"]
+PENDING_LIMIT = 10
+HOURLY_LIMIT = 20
 
 
 class Submission(BaseModel):
@@ -125,10 +128,10 @@ async def submit(payload: Submission, request: Request, profile: Participant, ke
     params = dict(
         payload.model_dump(),
         uid=profile.id,
-        received=request.state.received_at,
+        received=request.state.body_received_at,
         publication=publication_key(payload.kind, payload.url),
     )
-    if not await accepts_at(db, request.state.received_at, payload.kind):
+    if not await accepts_at(db, params["received"], payload.kind):
         raise denied(409, "submissions_closed", "Приём публикаций закрыт.")
     if payload.previous_id is not None:
         previous = await db.scalar(
@@ -139,6 +142,45 @@ async def submit(payload: Submission, request: Request, profile: Participant, ke
         )
         if previous not in {"cancelled", "rejected", "duplicate"}:
             raise denied(409, "invalid_previous_request", "Предыдущая заявка недоступна для исправления.")
+    pending = (
+        (
+            await db.execute(
+                text("""
+        SELECT * FROM post_requests WHERE user_id=:uid AND status='pending'
+        AND publication_key=:publication ORDER BY id LIMIT 1
+    """),
+                params,
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if pending is not None:
+        return Post.model_validate(pending)
+    if (
+        await db.scalar(
+            text("""
+        SELECT count(*) FROM post_requests WHERE user_id=:uid AND status='pending'
+    """),
+            params,
+        )
+        >= PENDING_LIMIT
+    ):
+        raise denied(409, "pending_limit", "У вас 10 заявок на проверке. Дождитесь решения модератора.")
+    retry_after = await db.scalar(
+        text("""
+        SELECT extract(epoch FROM submitted_at + interval '1 hour' - clock_timestamp())
+        FROM post_requests WHERE user_id=:uid AND submitted_at>clock_timestamp()-interval '1 hour'
+        ORDER BY submitted_at DESC OFFSET :offset LIMIT 1
+    """),
+        {**params, "offset": HOURLY_LIMIT - 1},
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            429,
+            {"code": "submission_rate", "message": "Лимит — 20 новых заявок в час."},
+            headers={"Retry-After": str(max(1, ceil(retry_after)))},
+        )
     row = (
         (
             await db.execute(

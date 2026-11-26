@@ -14,7 +14,10 @@ from tests.integration.probe_server import serve
 
 def verify():
     asyncio.run(prepare())
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, organizer, volunteer, participant = [Client(server) for _ in range(4)]
         for telegram_id, staff in enumerate((admin, organizer, volunteer), 990001):
             staff.login(telegram_id)

@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 
 from apps.api.posts import accepts_at
 from apps.bot.notices import deliver_one
@@ -42,17 +43,25 @@ async def prepare():
         await engine.dispose()
 
 
-async def close_window():
+async def change_window(*, reopen=False):
     engine = create_engine()
     try:
         async with engine.begin() as db:
             await db.execute(text("DELETE FROM post_windows"))
+            if reopen:
+                await db.execute(
+                    text("""
+                    INSERT INTO post_windows(starts_at,ends_at)
+                    VALUES(now()-interval '1 hour',now()+interval '1 hour')
+                """)
+                )
     finally:
         await engine.dispose()
 
 
 async def notices():
-    engine = create_engine()
+    with patch.dict(os.environ, DATABASE_URL=os.environ["POSTS_BOT_DATABASE_URL"]):
+        engine = create_engine()
     bot = AsyncMock()
     try:
         async with engine.connect() as db:
@@ -72,15 +81,29 @@ async def notices():
         for _ in range(count):
             assert await deliver_one(engine, bot)
         assert not await deliver_one(engine, bot)
-        async with engine.connect() as db:
-            assert await db.scalar(text("SELECT count(*) FROM post_notices WHERE delivered")) == count
+        for query in (
+            "SELECT token_hash FROM sessions",
+            "UPDATE point_transactions SET amount=100",
+            "UPDATE post_notices SET message='changed'",
+            "INSERT INTO post_notices DEFAULT VALUES",
+        ):
+            async with engine.connect() as db:
+                try:
+                    await db.execute(text(query))
+                except ProgrammingError as exc:
+                    assert exc.orig.sqlstate == "42501"
+                else:
+                    raise AssertionError("Bot permissions exceeded queue delivery")
     finally:
         await engine.dispose()
 
 
 def verify():
     asyncio.run(prepare())
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, org, vol, user, other = [Client(server) for _ in range(5)]
         for client, uid in zip((admin, org, vol, user), range(990001, 990005)):
             client.login(uid)
@@ -112,6 +135,7 @@ def verify():
             results = list(pool.map(approve, (admin, org), stories[4:]))
         assert sorted(p["status"] for p in results) == ["approved", "rejected"]
         first = submit(user, "clip", 1)
+        assert submit(user, "clip", 1, url="https://m.vk.com/clips-12?z=clip-12_1%2Fpl_1") == first
         alias = submit(other, "clip", 1, url="https://m.vk.com/clips-12?z=clip-12_1%2Fpl_1")
         with ThreadPoolExecutor() as pool:
             results = list(pool.map(approve, (admin, org), (first, alias)))
@@ -134,7 +158,7 @@ def verify():
             write(admin, reject, {"decision": "reject", "reason": "Missing tag"}, 200)["status"] == "rejected"
         )
         final = submit(user, "clip", 3, previous_id=corrected["id"])
-        asyncio.run(close_window())
+        asyncio.run(change_window())
         write(user, "/me/posts", {"kind": "clip", "url": final["url"], "previous_id": corrected["id"]}, 409)
         assert approve(org, final)["status"] == "approved"
         history = user.call("/me/history")
@@ -148,7 +172,43 @@ def verify():
         )
         assert next(h for h in history if h["id"] == entry["id"])["cancel_reason"] == "Correction"
         assert not org.call("/staff/posts")
-    asyncio.run(notices())
+        asyncio.run(notices())
+        asyncio.run(change_window(reopen=True))
+        for n in range(101, 110):
+            submit(other, "clip", n)
+        second = Client(server)
+        second.login(990005)
+        with ThreadPoolExecutor() as pool:
+            results = list(
+                pool.map(
+                    lambda item: write(
+                        item[0],
+                        "/me/posts",
+                        {"kind": "clip", "url": f"https://vk.com/clip-12_{item[1]}"},
+                        (201, 409),
+                    ),
+                    ((other, 110), (second, 111)),
+                )
+            )
+        assert sum("id" in result for result in results) == 1
+        assert next(r["detail"]["code"] for r in results if "detail" in r) == "pending_limit"
+        posts = [item for item in admin.call("/staff/posts") if item["user_id"] == other.call("/me")["id"]]
+        assert len(posts) == 10
+        for item in posts:
+            write(
+                admin,
+                f"/staff/posts/{item['id']}/decision",
+                {"decision": "reject", "reason": "Quota test"},
+                200,
+            )
+        for n in range(120, 129):
+            submit(other, "clip", n)
+        assert (
+            write(other, "/me/posts", {"kind": "clip", "url": "https://vk.com/clip-12_130"}, 429)["detail"][
+                "code"
+            ]
+            == "submission_rate"
+        )
     print("Publication windows, concurrent decisions, ledger history and bot notification retries verified.")
 
 

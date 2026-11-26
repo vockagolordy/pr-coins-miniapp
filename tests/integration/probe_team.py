@@ -40,7 +40,10 @@ async def check_audit(uid):
 
 
 def verify():
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
 
         def applicant(role):
             c = Client(server)

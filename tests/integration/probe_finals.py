@@ -74,7 +74,10 @@ def verify():
         assert [p.balance for p in chosen] == expected
         assert len({p.id for p in chosen}) == len(chosen)
     asyncio.run(seed())
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, org, vol, user = [Client(server) for _ in range(4)]
         for i, client in enumerate([admin, org, vol, user], 990001):
             client.login(i)

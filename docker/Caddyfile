@@ -1,6 +1,18 @@
+{
+    servers {
+        timeouts {
+            read_header 5s
+            read_body 10s
+        }
+    }
+}
+
 {$SITE_ADDRESS::8080} {
     @backend path /api/* /health/*
     handle @backend {
+        request_body {
+            max_size 96KiB
+        }
         reverse_proxy api:8000
     }
     handle {

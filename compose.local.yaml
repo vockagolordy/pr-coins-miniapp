@@ -2,11 +2,8 @@ name: prcoins-local
 
 x-postgres-image: &postgres postgres:17@sha256:b60e90042aa6b8dbecd58e224b3e36114dbf8ad754465264c2476ad58a86e45c
 x-runtime: &runtime
-  DATABASE_URL: postgresql+asyncpg://prcoins_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/prcoins
   APP_ENV: staging
-  ENABLE_LOCAL_SESSIONS: "0"
   MINI_APP_URL: ${MINI_APP_URL:-}
-  BOT_TOKEN: ${BOT_TOKEN:-}
 
 services:
   db:
@@ -46,15 +43,21 @@ services:
       PGUSER: prcoins_owner
       PGPASSWORD: ${POSTGRES_PASSWORD}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      BOT_DB_PASSWORD: ${BOT_DB_PASSWORD:?Set BOT_DB_PASSWORD}
     volumes:
       - ./docker/runtime.sql:/setup/runtime.sql:ro
       - ./packages/db/runtime_grants.sql:/setup/runtime_grants.sql:ro
+      - ./packages/db/bot_grants.sql:/setup/bot_grants.sql:ro
     command: ["psql", "-X", "-f", "/setup/runtime.sql"]
 
   api:
     image: prcoins-local-backend
     pull_policy: never
-    environment: *runtime
+    environment:
+      <<: *runtime
+      ENABLE_LOCAL_SESSIONS: "0"
+      DATABASE_URL: postgresql+asyncpg://prcoins_app:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD}@db:5432/prcoins
+      TELEGRAM_BOT_ID: ${TELEGRAM_BOT_ID:-}
     depends_on:
       grants:
         condition: service_completed_successfully
@@ -80,7 +83,10 @@ services:
     image: prcoins-local-backend
     pull_policy: never
     profiles: ["telegram"]
-    environment: *runtime
+    environment:
+      <<: *runtime
+      DATABASE_URL: postgresql+asyncpg://prcoins_bot:${BOT_DB_PASSWORD:?Set BOT_DB_PASSWORD}@db:5432/prcoins
+      BOT_TOKEN: ${BOT_TOKEN:-}
     command: ["python", "-m", "apps.bot.main"]
     depends_on:
       api:

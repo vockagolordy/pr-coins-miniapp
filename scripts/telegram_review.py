@@ -75,12 +75,14 @@ async def serve():
     binary = cloudflared()
     name = os.environ["VITE_BOT_USERNAME"]
     token = os.environ.pop("PRCOINS_REVIEW_TOKEN")
+    bot_db = os.environ.pop("PRCOINS_BOT_DATABASE_URL")
     async with Bot(token) as bot:
-        if (await bot.get_me()).username.casefold() != name.casefold():
+        identity = await bot.get_me()
+        if identity.username.casefold() != name.casefold():
             raise RuntimeError("Token belongs to a different bot.")
         if (await bot.get_webhook_info()).url:
             raise RuntimeError("This bot already has a webhook. Use a dedicated test bot.")
-    os.environ.update(APP_ENV="staging", ENABLE_LOCAL_SESSIONS="0", BOT_TOKEN=token)
+    os.environ.update(APP_ENV="staging", ENABLE_LOCAL_SESSIONS="0", TELEGRAM_BOT_ID=str(identity.id))
     from apps.api.main import app
 
     app.mount("/", StaticFiles(directory="apps/web/dist-telegram", html=True))
@@ -119,13 +121,18 @@ async def serve():
             os.environ["MINI_APP_URL"] = url
             qr = Path(os.environ["LOCALAPPDATA"]) / "PRCoins-TelegramReview" / "phone-qr.png"
             segno.make_qr(url + "/?" + urlencode({"qr": "phone-review"})).save(str(qr), scale=9)
-            worker = await asyncio.create_subprocess_exec(sys.executable, "-m", "apps.bot.main")
+            worker = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "apps.bot.main",
+                env=dict(tunnel_env, BOT_TOKEN=token, DATABASE_URL=bot_db, MINI_APP_URL=url),
+            )
             print(
                 f"Telegram: https://t.me/{name}\nMain Mini App URL: {url}\nQR: {qr}\nStop: Ctrl+C", flush=True
             )
-            await uvicorn.Server(uvicorn.Config(app, proxy_headers=False, access_log=False)).serve(
-                sockets=[sock]
-            )
+            await uvicorn.Server(
+                uvicorn.Config(app, proxy_headers=False, access_log=False, limit_concurrency=160)
+            ).serve(sockets=[sock])
         finally:
             for child in (worker, tunnel):
                 if child is not None and child.returncode is None:

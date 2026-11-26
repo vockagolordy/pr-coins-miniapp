@@ -11,8 +11,10 @@
 | `APP_DOMAIN` | Публичный домен без схемы, порта и пути, например `app.example.org` |
 | `VITE_BOT_USERNAME` | Имя бота без `@` |
 | `BOT_TOKEN` | Токен этого бота из BotFather |
+| `TELEGRAM_BOT_ID` | Числовая часть токена до первого двоеточия |
 | `POSTGRES_PASSWORD` | Пароль владельца БД |
 | `APP_DB_PASSWORD` | Отдельный пароль роли приложения |
+| `BOT_DB_PASSWORD` | Отдельный пароль роли доставки уведомлений |
 
 Для каждого пароля БД сгенерируйте своё значение командой `openssl rand -hex 32`. Храните `.env` вне Git.
 
@@ -47,4 +49,4 @@ docker compose -f compose.deploy.yaml run --rm --no-deps migrate python -m packa
 
 ## Обновление
 
-Сделайте [резервную копию БД](database.md#резервная-копия-и-восстановление), обновите файлы проекта и повторите `docker compose -f compose.deploy.yaml up -d --build`. Compose применит миграции и права роли приложения.
+Сделайте резервную копию БД. При переходе на миграцию 0008 добавьте `TELEGRAM_BOT_ID` и новый отдельный `BOT_DB_PASSWORD` в `.env`. На время обновления остановите API и бота. Смените `APP_DB_PASSWORD`, поскольку раньше его использовал бот. Обновите файлы проекта и выполните `docker compose -f compose.deploy.yaml up -d --build`. Compose применит миграции и выдаст права обеим ролям. [Резервное копирование](database.md#резервная-копия-и-восстановление)

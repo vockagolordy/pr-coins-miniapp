@@ -27,9 +27,11 @@ Telegram Mini App для форума. Участники смотрят рас�
 | --- | --- |
 | `APP_DOMAIN` | Публичный домен приложения без схемы, порта и пути. |
 | `VITE_BOT_USERNAME` | Имя Telegram-бота без `@`. Используется при сборке клиента. |
-| `BOT_TOKEN` | Токен того же бота из BotFather. Используется ботом и API. |
+| `TELEGRAM_BOT_ID` | Числовой ID бота. Это часть токена до первого двоеточия. API получает только ID. |
+| `BOT_TOKEN` | Токен из BotFather для процесса бота. |
 | `POSTGRES_PASSWORD` | Пароль владельца PostgreSQL для миграций и настройки прав. |
-| `APP_DB_PASSWORD` | Отдельный пароль роли PostgreSQL, которую используют API и бот. |
+| `APP_DB_PASSWORD` | Пароль роли API в PostgreSQL. |
+| `BOT_DB_PASSWORD` | Другой пароль для роли бота в PostgreSQL. |
 
 ## Документация
 

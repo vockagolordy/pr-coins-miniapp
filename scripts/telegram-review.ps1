@@ -51,6 +51,7 @@ function LocalPassword([string]$Name) {
 }
 $env:PGPASSWORD = LocalPassword 'owner'
 $runtime = LocalPassword 'runtime'
+$botPassword = LocalPassword 'bot'
 $env:PGUSER = 'review_owner'
 $env:PGHOST = '127.0.0.1'
 $env:PGPORT = '55479'
@@ -78,7 +79,12 @@ try {
     $env:DATABASE_URL = "postgresql+asyncpg://review_owner:$($env:PGPASSWORD)@127.0.0.1:55479/postgres"
     Run $python @('-m','alembic','upgrade','head')
     Run psql @('-X','-v','runtime_role=review_app','-f','packages/db/runtime_grants.sql')
+    "SELECT 'CREATE ROLE review_bot LOGIN' WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname='review_bot') \gexec
+ALTER ROLE review_bot PASSWORD '$botPassword';" | & psql -X -v ON_ERROR_STOP=1
+    if ($LASTEXITCODE -ne 0) { throw 'Bot role initialization failed.' }
+    Run psql @('-X','-v','bot_role=review_bot','-f','packages/db/bot_grants.sql')
     $env:DATABASE_URL = "postgresql+asyncpg://review_app:${runtime}@127.0.0.1:55479/postgres"
+    $env:PRCOINS_BOT_DATABASE_URL = "postgresql+asyncpg://review_bot:${botPassword}@127.0.0.1:55479/postgres"
     Remove-Item Env:PGPASSWORD
     $env:VITE_BOT_USERNAME = $BotUsername
     Run npm.cmd @('--prefix','apps/web','run','build','--','--outDir','dist-telegram')
@@ -88,4 +94,5 @@ try {
     }
 } finally {
     if ($started -and (Test-Path (Join-Path $data 'postmaster.pid'))) { & pg_ctl -D $data -w stop }
+    Remove-Item Env:PRCOINS_BOT_DATABASE_URL -ErrorAction SilentlyContinue
 }

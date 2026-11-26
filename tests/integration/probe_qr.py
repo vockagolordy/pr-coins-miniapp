@@ -46,7 +46,10 @@ def verify():
     assert state(row, now - timedelta(microseconds=1)) == "scheduled"
     assert state(row, now) == "open" and state(row, row["ends_at"]) == "expired"
 
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, org, vol, user = [Client(server) for _ in range(4)]
         for client, tid in zip((admin, org, vol, user), range(990001, 990005)):
             client.login(tid)

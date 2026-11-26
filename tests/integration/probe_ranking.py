@@ -83,7 +83,10 @@ async def check_block(uid):
 
 def verify():
     asyncio.run(seed())
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, org, vol, user, incomplete = [Client(server) for _ in range(5)]
         for i, c in enumerate((admin, org, vol, user, incomplete), 990001):
             c.login(i)

@@ -22,4 +22,4 @@ COPY apps/api apps/api
 COPY apps/bot apps/bot
 COPY packages packages
 USER 65534:65534
-CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--no-proxy-headers", "--no-access-log"]
+CMD ["uvicorn", "apps.api.main:app", "--host", "0.0.0.0", "--no-proxy-headers", "--no-access-log", "--limit-concurrency", "160"]

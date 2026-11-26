@@ -45,7 +45,10 @@ async def check_db(uid, failed_key):
 
 
 def verify():
-    with patch.dict(os.environ, BOT_TOKEN=TOKEN, MINI_APP_URL=ORIGIN), serve("local-test", "0") as server:
+    with (
+        patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
+        serve("local-test", "0") as server,
+    ):
         admin, org, volunteer, user, other = [Client(server) for _ in range(5)]
         for i, client in enumerate((admin, org, volunteer), 990001):
             client.login(i)
