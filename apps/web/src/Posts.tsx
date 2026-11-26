@@ -31,6 +31,7 @@ interface QueueEntry extends PostResult {
 }
 interface Window {
   starts_at: string
+  clip_ends_at: string
   story_ends_at: string
   ends_at: string
 }
@@ -154,14 +155,20 @@ export function PostForm({
           <details>
             <summary>Сроки подачи и проверки · МСК</summary>
             <ul>
-              {windows.map((w) => (
-                <li key={w.starts_at}>
-                  {date.format(new Date(w.starts_at))} — {date.format(new Date(w.ends_at))}
-                  {w.story_ends_at !== w.ends_at && (
-                    <> · подача сторис до {date.format(new Date(w.story_ends_at))}</>
-                  )}
-                </li>
-              ))}
+              {windows.map((w) => {
+                const deadline = kind === 'story' ? w.story_ends_at : w.clip_ends_at
+                return (
+                  <li key={w.starts_at}>
+                    {date.format(new Date(w.starts_at))} — {date.format(new Date(w.ends_at))}
+                    {deadline !== w.ends_at && (
+                      <>
+                        {' '}
+                        · подача {kind === 'story' ? 'сторис' : 'клипов'} до {date.format(new Date(deadline))}
+                      </>
+                    )}
+                  </li>
+                )
+              })}
             </ul>
           </details>
         ) : (

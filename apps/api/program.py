@@ -1,4 +1,4 @@
-from datetime import timedelta, timezone
+from datetime import time, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path
@@ -28,6 +28,10 @@ Name = Annotated[
 Description = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000, pattern=r"^[^\x00]+$")
 ]
+ProgramDescription = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=5000, pattern=r"^[^\x00]*$")
+]
+MSK = timezone(timedelta(hours=3))
 
 
 class Fields(BaseModel):
@@ -36,30 +40,34 @@ class Fields(BaseModel):
 
 class ProgramFields(Fields):
     title: Name
-    description: Description
+    description: ProgramDescription = ""
     location: Name
     speaker: Name | None = None
     starts_at: AwareDatetime
-    ends_at: AwareDatetime
+    ends_at: AwareDatetime | None = None
+    date_only: bool = False
 
     @model_validator(mode="after")
     def chronological(self):
-        if self.ends_at <= self.starts_at:
+        if self.date_only and (self.ends_at is not None or self.starts_at.astimezone(MSK).time() != time.min):
+            raise ValueError("A date-only item must start at midnight Moscow time and have no end time")
+        if self.ends_at is not None and self.ends_at <= self.starts_at:
             raise ValueError("End time must be later than start time")
         return self
 
     @field_serializer("starts_at", "ends_at", when_used="json")
     def moscow_time(self, value):
-        return value.astimezone(timezone(timedelta(hours=3))).isoformat()
+        return value.astimezone(MSK).isoformat() if value is not None else None
 
 
 class ProgramPatch(Fields):
     title: Name | None = None
-    description: Description | None = None
+    description: ProgramDescription | None = None
     location: Name | None = None
     speaker: Name | None = None
     starts_at: AwareDatetime | None = None
     ends_at: AwareDatetime | None = None
+    date_only: bool | None = None
 
 
 class ProgramRecord(ProgramFields):

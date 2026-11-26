@@ -68,6 +68,18 @@ def verify():
         write(admin, f"{schedule}/{entry_id}", {"location": "Зал Б"}, 200, "PATCH")
         write(admin, f"{schedule}/{entry_id}", {"ends_at": talk["starts_at"]}, 422, "PATCH")
         break_id = write(admin, schedule, dict(talk, title="Перерыв", speaker=None))["id"]
+        excursion = {
+            "title": "Экскурсии",
+            "location": "Место уточняется",
+            "starts_at": "2026-11-30T00:00:00+03:00",
+            "date_only": True,
+        }
+        write(admin, schedule, dict(excursion, starts_at="2026-11-30T11:00:00+03:00"), 422)
+        trip = write(admin, schedule, excursion)
+        assert trip["date_only"] and trip["ends_at"] is None
+        timing = {"date_only": False, "starts_at": "2026-11-30T11:00:00+03:00"}
+        timed_trip = write(admin, f"{schedule}/{trip['id']}", timing, 200, "PATCH")
+        assert timed_trip["starts_at"] == timing["starts_at"] and timed_trip["ends_at"] is None
         base = {"title": "Посещение", "kind": "visit", "description": "Отметка в зале", "reward": 10}
         visit = write(admin, points, dict(base, program_item_id=entry_id))
         question = write(

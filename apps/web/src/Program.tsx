@@ -19,7 +19,8 @@ interface Entry {
   location: string
   speaker: string | null
   starts_at: string
-  ends_at: string
+  ends_at: string | null
+  date_only: boolean
   activities: Point[]
 }
 type Editor = { kind: 'entry'; row?: Entry } | { kind: 'point'; row?: Point }
@@ -42,8 +43,10 @@ const kinds: Record<string, string> = {
 }
 
 function timeRange(entry: Entry) {
-  const start = new Date(entry.starts_at),
-    end = new Date(entry.ends_at)
+  if (entry.date_only) return 'Время уточняется'
+  const start = new Date(entry.starts_at)
+  if (!entry.ends_at) return clock.format(start) + ' МСК'
+  const end = new Date(entry.ends_at)
   const endDay = day.format(start) === day.format(end) ? '' : day.format(end) + ', '
   return clock.format(start) + ' – ' + endDay + clock.format(end) + ' МСК'
 }
@@ -64,7 +67,13 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
     (entry) =>
       (!dateFilter || dayKey(entry) === dateFilter) &&
       searchText(
-        [entry.title, entry.speaker, entry.location, ...entry.activities.map((a) => a.title)].join(' '),
+        [
+          entry.title,
+          entry.speaker,
+          entry.location,
+          entry.description,
+          ...entry.activities.map((a) => a.title),
+        ].join(' '),
       ).includes(searchText(query)),
   )
   if (!entries.length)
@@ -136,17 +145,20 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
           <details className={ui.event}>
             <summary>
               <span className={ui.eventTime}>
-                {clock.format(new Date(entry.starts_at))}
-                <small>
-                  {dayKey(entry) === day.format(new Date(entry.ends_at))
-                    ? ''
-                    : shortDay.format(new Date(entry.ends_at)) + ' · '}
-                  {clock.format(new Date(entry.ends_at))}
-                </small>
+                {!entry.date_only && clock.format(new Date(entry.starts_at))}
+                {entry.ends_at && (
+                  <small>
+                    {dayKey(entry) === day.format(new Date(entry.ends_at))
+                      ? ''
+                      : shortDay.format(new Date(entry.ends_at)) + ' · '}
+                    {clock.format(new Date(entry.ends_at))}
+                  </small>
+                )}
               </span>
               <span className={ui.eventInfo}>
                 <strong>{entry.title}</strong>
                 <small>
+                  {entry.date_only && 'Время уточняется · '}
                   {entry.location}
                   {entry.speaker && ' · ' + entry.speaker}
                 </small>
@@ -162,7 +174,7 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
               </span>
             </summary>
             <div className={ui.eventBody}>
-              <p>{entry.description}</p>
+              {entry.description && <p className={styles.description}>{entry.description}</p>}
               {entry.activities.length ? (
                 <ul>
                   {entry.activities.map((a) => (
@@ -178,10 +190,7 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
                 <p>Без начисления коинов.</p>
               )}
               {entry.activities.some((a) => a.kind === 'npk') && (
-                <p>
-                  Докладчики и слушатели получают одинаковую награду. За одну секцию коины начисляются один
-                  раз.
-                </p>
+                <p>Для всех секций НПК действует один QR. Коины начисляются один раз на участника.</p>
               )}
             </div>
           </details>
@@ -216,32 +225,48 @@ function RecordEditor({
     description: editor.row?.description ?? '',
     location: entry?.location ?? '',
     speaker: entry?.speaker ?? '',
-    starts_at: entry?.starts_at.slice(0, 16) ?? '',
-    ends_at: entry?.ends_at.slice(0, 16) ?? '',
+    date: entry?.starts_at.slice(0, 10) ?? '',
+    start_time: entry && !entry.date_only ? entry.starts_at.slice(11, 16) : '',
+    ends_at: entry?.ends_at?.slice(0, 16) ?? '',
     kind: point?.kind ?? 'visit',
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
     const fields = new FormData(event.currentTarget)
-    const body: Record<string, string | number | null> = {}
+    const body: Record<string, string | number | boolean | null> = {}
     for (const [key, input] of fields) {
+      if (key === 'date' || key === 'start_time') continue
       const value = String(input).trim()
       if (editor.row && value === initial[key]) continue
-      if (!value && !['speaker', 'program_item_id'].includes(key)) {
+      const optional =
+        ['speaker', 'program_item_id', 'ends_at'].includes(key) ||
+        (key === 'description' && editor.kind === 'entry')
+      if (!value && !optional) {
         setError('Заполните обязательные поля.')
         return
       }
-      if (key === 'starts_at' || key === 'ends_at') body[key] = value + ':00+03:00'
+      if (key === 'ends_at') body[key] = value ? value + ':00+03:00' : null
       else if (key === 'reward' || key === 'program_item_id') body[key] = value ? Number(value) : null
+      else if (key === 'description') body[key] = value
       else body[key] = value || null
     }
-    if (
-      editor.kind === 'entry' &&
-      new Date(String(body.ends_at ?? entry?.ends_at)) <= new Date(String(body.starts_at ?? entry?.starts_at))
-    ) {
-      setError('Окончание должно быть позже начала.')
-      return
+    if (editor.kind === 'entry') {
+      const date = String(fields.get('date'))
+      const startTime = String(fields.get('start_time'))
+      if (!entry || date !== initial.date || startTime !== initial.start_time) {
+        body.starts_at = date + 'T' + (startTime || '00:00') + ':00+03:00'
+        body.date_only = !startTime
+      }
+      const end = Object.hasOwn(body, 'ends_at') ? body.ends_at : entry?.ends_at
+      if (end && !startTime) {
+        setError('Для окончания укажите время начала.')
+        return
+      }
+      if (end && new Date(String(end)) <= new Date(String(body.starts_at ?? entry?.starts_at))) {
+        setError('Окончание должно быть позже начала.')
+        return
+      }
     }
     if (!Object.keys(body).length) {
       onCancel()
@@ -283,7 +308,12 @@ function RecordEditor({
         </label>
         <label>
           Описание
-          <textarea name="description" required maxLength={5000} defaultValue={initial.description} />
+          <textarea
+            name="description"
+            required={editor.kind === 'point'}
+            maxLength={5000}
+            defaultValue={initial.description}
+          />
         </label>
         {editor.kind === 'entry' ? (
           <>
@@ -296,12 +326,16 @@ function RecordEditor({
               <input name="speaker" maxLength={250} defaultValue={initial.speaker} />
             </label>
             <label>
-              Начало, МСК
-              <input type="datetime-local" name="starts_at" required defaultValue={initial.starts_at} />
+              Дата
+              <input type="date" name="date" required defaultValue={initial.date} />
             </label>
             <label>
-              Окончание, МСК
-              <input type="datetime-local" name="ends_at" required defaultValue={initial.ends_at} />
+              Начало, МСК (если известно)
+              <input type="time" name="start_time" defaultValue={initial.start_time} />
+            </label>
+            <label>
+              Окончание, МСК (если известно)
+              <input type="datetime-local" name="ends_at" defaultValue={initial.ends_at} />
             </label>
           </>
         ) : (
@@ -341,8 +375,7 @@ function RecordEditor({
                     <option value="">Самостоятельный пункт</option>
                     {entries.map((e) => (
                       <option key={e.id} value={e.id}>
-                        {day.format(new Date(e.starts_at))} · {clock.format(new Date(e.starts_at))} ·{' '}
-                        {e.title}
+                        {day.format(new Date(e.starts_at))} · {timeRange(e)} · {e.title}
                       </option>
                     ))}
                   </select>
@@ -456,7 +489,7 @@ export function Program({
                 </small>
                 <h3>{entry.title}</h3>
                 {entry.speaker && <p>Спикер · {entry.speaker}</p>}
-                <p>{entry.description}</p>
+                {entry.description && <p className={styles.description}>{entry.description}</p>}
                 {entry.activities.length ? (
                   <ul>
                     {entry.activities.map((a) => (
@@ -470,10 +503,7 @@ export function Program({
                   <small>Без начисления баллов</small>
                 )}
                 {entry.activities.some((a) => a.kind === 'npk') && (
-                  <p>
-                    Выступающий и слушатель получают баллы на одинаковых условиях. За одну и ту же секцию
-                    повторное начисление не предусмотрено.
-                  </p>
+                  <p>Для всех секций НПК действует один QR. Коины начисляются один раз на участника.</p>
                 )}
                 {staff && (
                   <button type="button" onClick={() => open({ kind: 'entry', row: entry })}>

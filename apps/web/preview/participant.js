@@ -1,23 +1,31 @@
 // Included only in the standalone design preview.
-(() => {
+(program) => {
   const profile = { id: 24, role: 'participant', full_name: 'Иванова Анна', registered_at: '2026-11-28T10:35:00+03:00' }
   const storageKey = 'prkit.participant-preview.v1'
   const onDay = (date, time) => date + 'T' + time + ':00+03:00'
   const visit = { id: 1, title: 'Посещение выступления', kind: 'visit', reward: 10 }
   const question = { id: 2, title: 'Вопрос спикеру', kind: 'question', reward: 5 }
-  const schedule = [
-    ['2026-11-28', '11:00', '11:40', 'Открытие форума', 'ККЗ', null, 'Открытие PRКИТ 2026.', []],
-    ['2026-11-28', '11:40', '12:10', 'Open-talk', 'ККЗ', 'Эвелина Сайранова', 'Открытая встреча со спикером.', [visit, question]],
-    ['2026-11-28', '12:25', '12:55', 'Что такое эффективный бренд сегодня и завтра?', 'ККЗ', 'Татьяна Пушкина', 'Выступление и вопросы из зала.', [visit, question]],
-    ['2026-11-29', '11:00', '11:30', 'Медиа-пространство: кто задаёт тренды', 'ЛОФТ', 'Екатерина Островская', 'Где рождается стиль и как формируется узнаваемость.', [visit, question]],
-    ['2026-12-01', '11:30', '12:15', 'Кто все эти люди?', 'ККЗ', 'Ненель Баянова', 'Как неизвестные герои становятся медийными.', [visit, question]],
-  ].map(([date, start, end, title, location, speaker, description, activities], i) => ({
-    id: i + 1, title, location, speaker, description, starts_at: onDay(date, start), ends_at: onDay(date, end), activities,
+  const demoSpeaker = 'Татьяна Пушкина'
+  const schedule = program.map((entry, index) => ({
+    id: index + 1,
+    speaker: null,
+    description: '',
+    date_only: false,
+    ends_at: null,
+    activities: entry.speaker === demoSpeaker ? [visit, question] : [],
+    ...entry,
   }))
-  const windows = [['2026-11-28','10:00','17:00','17:00'], ['2026-11-29','10:00','14:00','14:00'],
-    ['2026-12-01','11:00','13:00','14:00']].map(([date,start,story,end]) => ({
-      starts_at: onDay(date,start), story_ends_at: onDay(date,story), ends_at: onDay(date,end),
-    }))
+  const demoTalk = schedule.find((entry) => entry.speaker === demoSpeaker)
+  const windows = [
+    ['2026-11-28', '10:00', '17:00', '17:00'],
+    ['2026-11-29', '10:00', '14:00', '14:00'],
+    ['2026-12-01', '11:00', '13:00', '14:00'],
+  ].map(([date, start, deadline, end]) => ({
+    starts_at: onDay(date, start),
+    story_ends_at: onDay(date, deadline),
+    clip_ends_at: onDay(date, deadline),
+    ends_at: onDay(date, end),
+  }))
   const blanks = { kind: null, url: null, post_request_id: null, previous_id: null, activity_name_snapshot: null, reason: null, cancel_reason: null, cancelled_at: null }
   const initial = [
     { ...blanks, id: 3, source: 'post', kind: 'story', post_request_id: 2, amount: 1, status: 'pending', created_at: onDay('2026-11-28','12:20') },
@@ -74,12 +82,12 @@
       if (path === '/program') return response(schedule)
       if (path === '/me/ranking') return response(ranking())
       if (path === '/me/finals') return problem('Итоги ещё не объявлены.')
-      if (path === '/qr/PRKIT26') return response({ code: 'PRKIT26', url: '?qr=PRKIT26', activity_id: 3,
-        title: schedule[2].title, reward: 10, status: 'open', starts_at: onDay('2026-11-28','12:45'), ends_at: onDay('2026-11-28','13:00') })
+      if (path === '/qr/PRKIT26') return response({ code: 'PRKIT26', url: '?qr=PRKIT26', activity_id: visit.id,
+        title: demoTalk?.title ?? visit.title, reward: 10, status: 'open', starts_at: onDay('2026-11-28','12:45'), ends_at: onDay('2026-11-28','13:00') })
     }
     if (options.method === 'POST' && path === '/qr/PRKIT26/claim') {
       const previous = rows.find((row) => row.previewCode === 'PRKIT26')
-      const transaction = previous ?? add({ source: 'qr', previewCode: 'PRKIT26', status: 'completed', amount: 10, activity_name_snapshot: schedule[2].title })
+      const transaction = previous ?? add({ source: 'qr', previewCode: 'PRKIT26', status: 'completed', amount: 10, activity_name_snapshot: demoTalk?.title ?? visit.title })
       return response({ outcome: previous ? 'already_awarded' : 'awarded', transaction, balance: balance() })
     }
     if (options.method === 'POST' && path === '/me/posts') {
@@ -93,4 +101,4 @@
     }
     return problem('Пункт не найден. Проверьте код и попробуйте ещё раз.')
   }
-})()
+}

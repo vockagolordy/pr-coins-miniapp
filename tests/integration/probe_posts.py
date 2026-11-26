@@ -22,17 +22,23 @@ async def prepare():
     engine = create_engine()
     try:
         async with engine.begin() as db:
-            windows = (await db.execute(text("SELECT starts_at,ends_at FROM post_windows"))).all()
+            windows = (
+                await db.execute(
+                    text(
+                        "SELECT starts_at,ends_at,clip_ends_at,story_ends_at FROM post_windows ORDER BY starts_at"
+                    )
+                )
+            ).all()
             assert len(windows) == 3
-            deadline = max(end for _, end in windows) - timedelta(hours=1)
-            assert await accepts_at(db, deadline - timedelta(microseconds=1), "story")
-            assert not await accepts_at(db, deadline, "story")
-            assert await accepts_at(db, deadline, "clip")
-            for start, end in windows:
-                assert not await accepts_at(db, start - timedelta(microseconds=1))
-                assert await accepts_at(db, start)
-                assert await accepts_at(db, end - timedelta(microseconds=1))
-                assert not await accepts_at(db, end)
+            _, last_end, last_clip_end, last_story_end = windows[-1]
+            assert last_clip_end == last_story_end == last_end - timedelta(hours=1)
+            instant = timedelta(microseconds=1)
+            for start, end, clip_end, story_end in windows:
+                for kind, deadline in (("clip", clip_end or end), ("story", story_end or end)):
+                    assert not await accepts_at(db, start - instant, kind)
+                    assert await accepts_at(db, start, kind)
+                    assert await accepts_at(db, deadline - instant, kind)
+                    assert not await accepts_at(db, deadline, kind)
             await db.execute(text("DELETE FROM post_windows"))
             await db.execute(
                 text("""

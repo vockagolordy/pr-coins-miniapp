@@ -16,6 +16,7 @@ services:
       file: compose.local.yaml
       service: migrate
     image: prcoins-backend
+    command: ["sh", "-ec", "alembic upgrade head && python -m packages.db.forum_program"]
 
   grants:
     extends:

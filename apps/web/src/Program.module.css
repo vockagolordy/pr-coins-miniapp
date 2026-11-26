@@ -78,3 +78,6 @@
   min-height: 5rem;
   resize: vertical;
 }
+.description {
+  white-space: pre-line;
+}

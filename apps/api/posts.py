@@ -98,7 +98,13 @@ def publication_key(kind, url):
 async def accepts_at(db, received, kind="clip"):
     return await db.scalar(
         text("""
-        SELECT EXISTS(SELECT FROM post_windows WHERE starts_at <= :received AND :received < CASE WHEN :kind='story' THEN COALESCE(story_ends_at,ends_at) ELSE ends_at END)
+        SELECT EXISTS (
+            SELECT FROM post_windows
+            WHERE starts_at <= :received AND :received < COALESCE(
+                CASE WHEN :kind='story' THEN story_ends_at ELSE clip_ends_at END,
+                ends_at
+            )
+        )
     """),
         {"received": received, "kind": kind},
     )
@@ -109,9 +115,12 @@ async def windows(profile: Participant, db: DB):
     return (
         (
             await db.execute(
-                text(
-                    "SELECT starts_at,ends_at,COALESCE(story_ends_at,ends_at) AS story_ends_at FROM post_windows ORDER BY starts_at"
-                )
+                text("""
+                    SELECT starts_at, ends_at,
+                           COALESCE(story_ends_at, ends_at) AS story_ends_at,
+                           COALESCE(clip_ends_at, ends_at) AS clip_ends_at
+                    FROM post_windows ORDER BY starts_at
+                """)
             )
         )
         .mappings()
