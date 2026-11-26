@@ -13,6 +13,7 @@ import { Scanner } from './Scanner'
 import { QrDesk } from './QrDesk'
 import { entryCode, validCode } from './qr'
 import { TeamApplication, TeamDesk, type Ticket } from './Team'
+import { QuestionNotice, Questions } from './Support'
 
 type Session = Awaited<ReturnType<typeof session>>
 const bot = import.meta.env.VITE_BOT_USERNAME
@@ -240,6 +241,8 @@ export function RegistrationApp() {
     )
   }
 
+  const questionAccess = { actor: profile.id, csrf: current.csrf, onExpired: reauthenticate }
+
   if (participant) {
     const page = qrPoint || scanRoute ? 'scan' : publication ? 'publication' : (active ?? 'wallet')
     const pages = {
@@ -268,6 +271,7 @@ export function RegistrationApp() {
             Регистрация завершена.{qrEntry && ' Чтобы получить коины, снова отсканируйте QR-код у волонтёра.'}
           </p>
         )}
+        <QuestionNotice key={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
         {denied && <p role="alert">Этот раздел недоступен.</p>}
         {page === 'scan' ? (
           <Scanner
@@ -284,7 +288,9 @@ export function RegistrationApp() {
         ) : active === 'finals' ? (
           <ParticipantFinals onExpired={reauthenticate} />
         ) : active === 'help' ? (
-          <ParticipantHelp />
+          <ParticipantHelp>
+            <Questions access={questionAccess} />
+          </ParticipantHelp>
         ) : (
           <Wallet
             csrf={current.csrf}
@@ -323,6 +329,8 @@ export function RegistrationApp() {
               <QrDesk staff={staff} actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'posts' && staff ? (
               <Moderation actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
+            ) : active === 'questions' && staff ? (
+              <Questions access={questionAccess} staff />
             ) : active === 'finals' && staff ? (
               <StaffFinals actor={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
             ) : active === 'ranking' && staff ? (

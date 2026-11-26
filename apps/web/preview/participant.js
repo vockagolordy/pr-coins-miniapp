@@ -2,6 +2,7 @@
 (program) => {
   const profile = { id: 24, role: 'participant', full_name: 'Иванова Анна', registered_at: '2026-11-28T10:35:00+03:00' }
   const storageKey = 'prkit.participant-preview.v1'
+  const questionsKey = storageKey + '.questions'
   const onDay = (date, time) => date + 'T' + time + ':00+03:00'
   const visit = { id: 1, title: 'Посещение выступления', kind: 'visit', reward: 10 }
   const question = { id: 2, title: 'Вопрос спикеру', kind: 'question', reward: 5 }
@@ -33,10 +34,25 @@
     { ...blanks, id: 1, source: 'qr', activity_name_snapshot: 'Open-talk', amount: 10, status: 'completed', created_at: onDay('2026-11-28','12:10') },
   ]
   let rows = initial
+  let questions = [{
+    id: 1,
+    question: 'Где проходит регистрация?',
+    created_at: onDay('2026-11-28', '10:00'),
+    answer: 'Регистрация проходит на первом этаже по адресу ул. Бухарестская, 22.',
+    answered_at: onDay('2026-11-28', '10:05'),
+    read: false,
+  }]
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey))
     if (Array.isArray(saved) && saved.length && saved.every((row) => Number.isInteger(row?.id) && Number.isInteger(row?.amount))) rows = saved
   } catch { /* The preview still works without stored history. */ }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(questionsKey))
+    if (Array.isArray(saved)) questions = saved
+  } catch { /* The preview still works without stored questions. */ }
+  function saveQuestions() {
+    try { sessionStorage.setItem(questionsKey, JSON.stringify(questions)) } catch { /* In-memory mode. */ }
+  }
   function add(fields) {
     const row = { ...blanks, id: rows[0].id + 1, created_at: onDay('2026-11-28','12:55'), ...fields }
     rows = [row, ...rows]
@@ -79,11 +95,39 @@
         return response(rows.filter((row) => row.id < before).slice(0, Number(url.searchParams.get('limit')) || 25))
       }
       if (path === '/me/posts/windows') return response(windows)
+      if (path === '/me/questions') {
+        const before = Number(url.searchParams.get('before_id')) || Infinity
+        const unread = url.searchParams.get('unread') === 'true'
+        return response(questions.filter((item) => item.id < before && (!unread || (item.answer && !item.read)))
+          .slice(0, Number(url.searchParams.get('limit')) || 25))
+      }
       if (path === '/program') return response(schedule)
       if (path === '/me/ranking') return response(ranking())
       if (path === '/me/finals') return problem('Итоги ещё не объявлены.')
       if (path === '/qr/PRKIT26') return response({ code: 'PRKIT26', url: '?qr=PRKIT26', activity_id: visit.id,
         title: demoTalk?.title ?? visit.title, reward: 10, status: 'open', starts_at: onDay('2026-11-28','12:45'), ends_at: onDay('2026-11-28','13:00') })
+    }
+    if (options.method === 'POST' && path === '/me/questions') {
+      const { text } = JSON.parse(options.body)
+      const question = {
+        id: (questions[0]?.id ?? 0) + 1,
+        question: text,
+        created_at: onDay('2026-11-28', '12:55'),
+        answer: null,
+        answered_at: null,
+        read: false,
+      }
+      questions = [question, ...questions]
+      saveQuestions()
+      return response({ id: question.id }, 201)
+    }
+    const read = /^\/me\/questions\/(\d+)\/read$/.exec(path)
+    if (options.method === 'POST' && read) {
+      const question = questions.find((item) => item.id === Number(read[1]) && item.answer)
+      if (!question) return problem('Ответ не найден.')
+      question.read = true
+      saveQuestions()
+      return new Response(null, { status: 204 })
     }
     if (options.method === 'POST' && path === '/qr/PRKIT26/claim') {
       const previous = rows.find((row) => row.previewCode === 'PRKIT26')

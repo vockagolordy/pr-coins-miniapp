@@ -127,6 +127,14 @@
   align-items: center;
   gap: 0.65rem;
 }
+.answerNotice {
+  display: grid;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+.answerNotice p {
+  white-space: pre-wrap;
+}
 .frame .primaryLink,
 .frame .neutralButton {
   display: inline-flex;

@@ -9,6 +9,9 @@ GRANT INSERT, UPDATE ON users, activities, program_items, qr_codes, post_request
 REVOKE SELECT, UPDATE ON post_notices FROM :"runtime_role";
 GRANT INSERT ON post_notices TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON team_requests TO :"runtime_role";
+GRANT SELECT ON support_questions TO :"runtime_role";
+GRANT INSERT (user_id, question), UPDATE (answer, answered_by, answered_at, read_at)
+    ON support_questions TO :"runtime_role";
 GRANT SELECT, INSERT, DELETE ON telegram_launches TO :"runtime_role";
 GRANT UPDATE ON event_settings TO :"runtime_role";
 GRANT DELETE ON sessions, post_windows TO :"runtime_role";

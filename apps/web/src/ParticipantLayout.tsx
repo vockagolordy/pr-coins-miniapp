@@ -114,9 +114,10 @@ export function ParticipantLayout({
   )
 }
 
-export function ParticipantHelp() {
+export function ParticipantHelp({ children }: { children: ReactNode }) {
   return (
     <div className={ui.helpList}>
+      {children}
       <section>
         <h2>Как получить коины на форуме?</h2>
         <p>

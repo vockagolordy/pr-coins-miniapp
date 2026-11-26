@@ -39,7 +39,7 @@ const date = new Intl.DateTimeFormat('ru-RU', {
 })
 const pageSize = 25
 
-function useReport<T>(path: string, onExpired: () => void, poll = false) {
+export function useReport<T>(path: string, onExpired: () => void, pollInterval = 0) {
   const [report, setReport] = useState<{ path: string; data?: T; error?: string }>({ path })
   const [revision, setRevision] = useState(0)
   useEffect(() => {
@@ -63,14 +63,14 @@ function useReport<T>(path: string, onExpired: () => void, poll = false) {
           error: e instanceof ApiError ? e.message : 'Не удалось обновить данные.',
         }))
       }
-      if (poll && !controller.signal.aborted) timer = window.setTimeout(load, 5000)
+      if (pollInterval && !controller.signal.aborted) timer = window.setTimeout(load, pollInterval)
     }
     void load()
     return () => {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [path, onExpired, poll, revision])
+  }, [path, onExpired, pollInterval, revision])
   return { ...(report.path === path ? report : {}), refresh: () => setRevision((n) => n + 1) }
 }
 
@@ -95,7 +95,7 @@ function Pages<T extends { id: number }>({
   const { data, error, refresh } = useReport<T[]>(
     path + (path.includes('?') ? '&' : '?') + query,
     onExpired,
-    poll,
+    poll ? 5000 : 0,
   )
   return (
     <section className={styles.list}>
