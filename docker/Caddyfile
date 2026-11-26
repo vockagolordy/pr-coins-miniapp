@@ -1,4 +1,4 @@
-:8080 {
+{$SITE_ADDRESS::8080} {
     @backend path /api/* /health/*
     handle @backend {
         reverse_proxy api:8000

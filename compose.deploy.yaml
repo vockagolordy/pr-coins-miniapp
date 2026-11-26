@@ -1,0 +1,64 @@
+name: prcoins
+
+x-runtime: &runtime
+  APP_ENV: production
+  ENABLE_LOCAL_SESSIONS: "0"
+  MINI_APP_URL: https://${APP_DOMAIN:?Set APP_DOMAIN}
+  BOT_TOKEN: ${BOT_TOKEN:?Set BOT_TOKEN}
+
+services:
+  db:
+    extends:
+      file: compose.local.yaml
+      service: db
+    restart: unless-stopped
+
+  migrate:
+    extends:
+      file: compose.local.yaml
+      service: migrate
+    image: prcoins-backend
+
+  grants:
+    extends:
+      file: compose.local.yaml
+      service: grants
+
+  api:
+    extends:
+      file: compose.local.yaml
+      service: api
+    image: prcoins-backend
+    environment: *runtime
+    restart: unless-stopped
+
+  web:
+    extends:
+      file: compose.local.yaml
+      service: web
+    build:
+      args:
+        VITE_BOT_USERNAME: ${VITE_BOT_USERNAME:?Set VITE_BOT_USERNAME}
+    environment:
+      SITE_ADDRESS: ${APP_DOMAIN:?Set APP_DOMAIN}
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+  bot:
+    extends:
+      file: compose.local.yaml
+      service: bot
+    image: prcoins-backend
+    profiles: !override []
+    environment: *runtime
+    restart: unless-stopped
+
+volumes:
+  database:
+  caddy-data:
+  caddy-config:
