@@ -16,5 +16,6 @@ GRANT SELECT, INSERT, DELETE ON telegram_launches TO :"runtime_role";
 GRANT UPDATE ON event_settings TO :"runtime_role";
 GRANT DELETE ON sessions, post_windows TO :"runtime_role";
 GRANT INSERT ON audit_log, user_logs, idempotency_keys, contest_results TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION public.reset_participant_role(bigint, bigint) TO :"runtime_role";
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO :"runtime_role";
 COMMIT;

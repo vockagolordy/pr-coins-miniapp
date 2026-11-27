@@ -123,6 +123,8 @@ def verify():
         award = {"user_id": uid, "amount": 7, "reason": "Test"}
         post = {"kind": "clip", "url": "https://vk.com/clip-123_1"}
         pending = write(user, "/me/posts", post)
+        reset = write(admin, f"/staff/participants/{uid}/reset-role", {"reason": "Review"}, 409)
+        assert reset["detail"]["code"] == "participant_has_history"
         assert count() == 0
         write(admin, "/staff/transactions", award)
         assert count() == 0

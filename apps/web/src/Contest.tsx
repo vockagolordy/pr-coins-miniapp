@@ -10,10 +10,11 @@ type Place = { place: number; balance: number }
 type Top = { top: (Place & { name: string })[]; own: Place | null }
 export type ContestParticipant = {
   id: number
-  full_name: string
+  full_name: string | null
   telegram_id: number
   balance: number
   blocked: boolean
+  registered: boolean
 }
 type Operation = {
   id: number
@@ -310,10 +311,12 @@ export function Operations({ onExpired }: Expired) {
 }
 
 export function ParticipantSearch({
+  includeUnregistered,
   onExpired,
   onSelect,
-}: Expired & { onSelect: (row: ContestParticipant) => void }) {
+}: Expired & { includeUnregistered: boolean; onSelect: (row: ContestParticipant) => void }) {
   const [query, setQuery] = useState('')
+  const draftFilter = includeUnregistered ? '&include_unregistered=true' : ''
   function find(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setQuery(String(new FormData(e.currentTarget).get('participant')).trim())
@@ -332,7 +335,7 @@ export function ParticipantSearch({
       {query && (
         <Pages<ContestParticipant>
           key={query}
-          path={'/staff/participants?q=' + encodeURIComponent(query)}
+          path={`/staff/participants?q=${encodeURIComponent(query)}${draftFilter}`}
           cursor="after_id"
           empty="Участники не найдены."
           onExpired={onExpired}
@@ -340,12 +343,13 @@ export function ParticipantSearch({
           {(rows) =>
             rows.map((row) => (
               <article key={row.id}>
-                <h3>{row.full_name}</h3>
+                <h3>{row.full_name ?? 'Регистрация не завершена'}</h3>
                 <p>
                   №{row.id} · Telegram ID {row.telegram_id}
                 </p>
                 <p>
-                  {row.balance} коинов{row.blocked && ' · Заблокирован'}
+                  {row.registered ? `${row.balance} коинов` : 'Роль участника назначена'}
+                  {row.blocked && ' · Заблокирован'}
                 </p>
                 <button type="button" onClick={() => onSelect(row)}>
                   Открыть участника

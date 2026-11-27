@@ -4,7 +4,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel, StrictBool
 from sqlalchemy import text
 
-from apps.api.auth import DB, denied
+from apps.api.auth import DB, denied, revoke_sessions
 from apps.api.awards import (
     Cancellation,
     Cursor,
@@ -54,10 +54,11 @@ class StaffPlace(Place):
 
 class SearchEntry(BaseModel):
     id: int
-    full_name: str
+    full_name: str | None
     telegram_id: int
     balance: int
     blocked: bool
+    registered: bool
 
 
 class ActivityCount(BaseModel):
@@ -80,6 +81,10 @@ class BlockChange(Cancellation):
 class BlockStatus(BaseModel):
     user_id: int
     blocked: bool
+
+
+class RoleReset(BaseModel):
+    user_id: int
 
 
 def public_name(full_name):
@@ -137,6 +142,7 @@ async def search(
     q: Annotated[str, Query(min_length=1, max_length=200)],
     after_id: Cursor = None,
     limit: Limit = 50,
+    include_unregistered: bool = False,
 ):
     query = q.strip()
     if not query or "\x00" in query:
@@ -145,14 +151,24 @@ async def search(
         (
             await db.execute(
                 text("""
-        SELECT u.id,u.full_name,u.telegram_id,u.blocked,coalesce(sum(t.amount),0) AS balance
+        SELECT u.id,u.full_name,u.telegram_id,u.blocked,u.registered_at IS NOT NULL AS registered,
+               coalesce(sum(t.amount),0) AS balance
         FROM users u LEFT JOIN point_transactions t ON t.user_id=u.id AND t.status='completed'
-        WHERE u.role='participant' AND u.registered_at IS NOT NULL AND u.id>:after
-          AND (strpos(lower(u.full_name COLLATE "pg_c_utf8"),lower(CAST(:q AS text) COLLATE "pg_c_utf8"))>0
-               OR u.id::text=:q OR u.telegram_id::text=:q)
+        WHERE u.role='participant' AND u.id>:after
+          AND (
+            (u.registered_at IS NOT NULL AND
+             strpos(lower(u.full_name COLLATE "pg_c_utf8"),lower(CAST(:q AS text) COLLATE "pg_c_utf8"))>0)
+            OR ((u.registered_at IS NOT NULL OR :include_unregistered) AND
+                (u.id::text=:q OR u.telegram_id::text=:q))
+          )
         GROUP BY u.id ORDER BY u.id LIMIT :limit
     """),
-                {"q": query, "after": after_id or 0, "limit": limit},
+                {
+                    "q": query,
+                    "after": after_id or 0,
+                    "limit": limit,
+                    "include_unregistered": include_unregistered and staff.role == "admin",
+                },
             )
         )
         .mappings()
@@ -228,5 +244,46 @@ async def set_block(user_id: PathID, payload: BlockChange, staff: Staff, key: Ke
         new_values={"blocked": payload.blocked},
     )
     result = BlockStatus(user_id=user_id, blocked=payload.blocked)
+    await mutation.remember(result)
+    return result
+
+
+@router.post("/staff/participants/{user_id}/reset-role", response_model=RoleReset)
+async def reset_role(user_id: PathID, payload: Cancellation, staff: Staff, key: Key, db: DB):
+    if staff.role != "admin":
+        raise denied(403, "role_forbidden", "Сбросить роль может только администратор.")
+    mutation = await begin_mutation(db, staff.id, "participant_role_reset", key, user_id, payload)
+    if mutation.cached is not None:
+        return mutation.cached
+    status = await db.scalar(
+        text("SELECT public.reset_participant_role(:admin_id,:user_id)"),
+        {"admin_id": staff.id, "user_id": user_id},
+    )
+    if status == "forbidden":
+        raise denied(403, "role_forbidden", "Сбросить роль может только администратор.")
+    if status == "not_found":
+        raise denied(404, "participant_not_found", "Участник не найден.")
+    if status == "blocked":
+        raise denied(409, "participant_blocked", "Сначала снимите блокировку участника.")
+    if status == "has_history":
+        raise denied(
+            409,
+            "participant_has_history",
+            "Сброс недоступен, если у профиля есть начисления, заявки за публикации, "
+            "вопросы или действующая заявка в команду.",
+        )
+    if status != "reset":
+        raise RuntimeError("Unexpected participant role reset result")
+    await revoke_sessions(db, user_id)
+    await record_user_action(
+        db,
+        user_id=user_id,
+        actor_id=staff.id,
+        action="participant_role_reset",
+        reason=payload.reason,
+        old_values={"role": "participant"},
+        new_values={"role": None, "registered": False},
+    )
+    result = RoleReset(user_id=user_id)
     await mutation.remember(result)
     return result

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Path, Query
 from pydantic import Field
 from sqlalchemy import text
 
-from apps.api.auth import DB, Current, Profile, Registration, denied
+from apps.api.auth import DB, Current, Profile, Registration, denied, revoke_sessions
 from apps.api.awards import Cancellation, PathID, Staff
 from apps.api.idempotency import Key, begin_mutation
 from apps.api.program import Fields
@@ -197,13 +197,6 @@ async def decide(code: Code, payload: Decision, staff: Staff, db: DB):
     if row["requested_role"] not in roles or (payload.result != "reject" and payload.result not in roles):
         raise denied(403, "role_forbidden", "Недостаточно прав для этой роли.")
     return await close_application(db, row, staff.id, None if payload.result == "reject" else payload.result)
-
-
-async def revoke_sessions(db, uid):
-    await db.execute(
-        text("UPDATE sessions SET revoked_at=clock_timestamp() WHERE user_id=:uid AND revoked_at IS NULL"),
-        {"uid": uid},
-    )
 
 
 async def set_access(db, uid, actor_id, disabled, reason):

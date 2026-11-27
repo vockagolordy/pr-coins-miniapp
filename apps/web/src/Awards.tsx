@@ -2,7 +2,7 @@ import { coinLabel, ParticipantIcon } from './ParticipantIcon'
 import ui from './Participant.module.css'
 import { ScanLink } from './Scanner'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { api, ApiError, type Profile } from './session'
+import { api, ApiError, type Profile, submitAction } from './session'
 import form from './Program.module.css'
 
 import { PostForm, kinds, type Draft } from './Posts'
@@ -545,38 +545,125 @@ function AwardForm({
   )
 }
 
+function ResetRoleForm({
+  actorId,
+  userId,
+  csrf,
+  onDone,
+  onClose,
+  onExpired,
+}: {
+  actorId: number
+  userId: number
+  csrf: string
+  onDone(): void
+  onClose(): void
+  onExpired(): void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const reason = String(new FormData(event.currentTarget).get('reason') ?? '').trim()
+    if (!reason) {
+      setError('Укажите причину.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await submitAction<{ user_id: number }>(
+        actorId,
+        csrf,
+        `/staff/participants/${userId}/reset-role`,
+        { reason },
+        'POST',
+        'prcoins.role-reset',
+      )
+      onDone()
+    } catch (e) {
+      setError(message(e, 'Не удалось подтвердить сброс. Повторите отправку.', onExpired))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form className={form.editor} onSubmit={submit}>
+      <h2>Вернуть к выбору роли</h2>
+      <p>
+        Регистрация и роль участника будут сброшены, активные сессии завершатся. При следующем входе человек
+        сможет зарегистрироваться заново или подать заявку в команду. История сохранится.
+      </p>
+      <fieldset disabled={busy}>
+        <label>
+          Причина
+          <textarea name="reason" required maxLength={5000} />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className={form.primary}>
+          {busy ? 'Сохраняем…' : 'Подтвердить сброс'}
+        </button>{' '}
+        <button type="button" onClick={onClose}>
+          Назад
+        </button>
+      </fieldset>
+    </form>
+  )
+}
+
 export function StaffAwards({
   actorId,
+  admin,
   csrf,
   onExpired,
 }: {
   actorId: number
+  admin: boolean
   csrf: string
   onExpired(): void
 }) {
   const [recipient, setRecipient] = useState<ContestParticipant | null>(null)
   const [notice, setNotice] = useState('')
   const [version, setVersion] = useState(0)
-  const [editor, setEditor] = useState<'issue' | 'block' | Entry | null>(null)
+  const [editor, setEditor] = useState<'issue' | 'block' | 'reset' | Entry | null>(null)
   if (!recipient)
     return (
-      <ParticipantSearch
-        onExpired={onExpired}
-        onSelect={(person) => {
-          setRecipient(person)
-          setNotice('')
-        }}
-      />
+      <>
+        {notice && <p role="status">{notice}</p>}
+        <ParticipantSearch
+          includeUnregistered={admin}
+          onExpired={onExpired}
+          onSelect={(person) => {
+            setRecipient(person)
+            setNotice('')
+          }}
+        />
+      </>
     )
   return (
     <section className={form.list}>
       <h2>
-        {recipient.full_name} · №{recipient.id}
+        {recipient.full_name ?? 'Регистрация не завершена'} · №{recipient.id}
       </h2>
       <p>
-        Баланс · {recipient.balance} коинов{recipient.blocked && ' · Заблокирован'}
+        {recipient.registered ? `Баланс · ${recipient.balance} коинов` : 'Роль участника назначена'}
+        {recipient.blocked && ' · Заблокирован'}
       </p>
-      {editor === 'block' ? (
+      {editor === 'reset' ? (
+        <ResetRoleForm
+          actorId={actorId}
+          userId={recipient.id}
+          csrf={csrf}
+          onExpired={onExpired}
+          onClose={() => setEditor(null)}
+          onDone={() => {
+            setEditor(null)
+            setRecipient(null)
+            setNotice(`Профиль №${recipient.id} возвращён к выбору роли.`)
+          }}
+        />
+      ) : editor === 'block' ? (
         <BlockForm
           actor={actorId}
           csrf={csrf}
@@ -613,27 +700,40 @@ export function StaffAwards({
         <>
           {notice && <p role="status">{notice}</p>}
           <div>
-            <button
-              type="button"
-              disabled={recipient.blocked}
-              className={form.primary}
-              onClick={() => setEditor('issue')}
-            >
-              Выдать баллы
-            </button>{' '}
-            <button type="button" onClick={() => setEditor('block')}>
-              {recipient.blocked ? 'Снять блокировку' : 'Заблокировать'}
-            </button>{' '}
+            {recipient.registered && (
+              <>
+                <button
+                  type="button"
+                  disabled={recipient.blocked}
+                  className={form.primary}
+                  onClick={() => setEditor('issue')}
+                >
+                  Выдать баллы
+                </button>{' '}
+                <button type="button" onClick={() => setEditor('block')}>
+                  {recipient.blocked ? 'Снять блокировку' : 'Заблокировать'}
+                </button>{' '}
+              </>
+            )}
+            {admin && !recipient.blocked && (
+              <>
+                <button type="button" onClick={() => setEditor('reset')}>
+                  Вернуть к выбору роли
+                </button>{' '}
+              </>
+            )}
             <button type="button" onClick={() => setRecipient(null)}>
               Сменить участника
             </button>
           </div>
-          <History
-            key={version}
-            path={'/staff/participants/' + recipient.id + '/history'}
-            onCancel={setEditor}
-            onExpired={onExpired}
-          />
+          {recipient.registered && (
+            <History
+              key={version}
+              path={'/staff/participants/' + recipient.id + '/history'}
+              onCancel={setEditor}
+              onExpired={onExpired}
+            />
+          )}
         </>
       )}
     </section>

@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from packages.db.connection import create_engine
 from packages.db.team_admin import appoint
@@ -35,6 +36,59 @@ async def check_audit(uid):
             ).all()
             assert [r.action for r in rows] == ["role_assigned", "access_disabled", "access_restored"]
             assert all(r.actor_id is not None for r in rows)
+    finally:
+        await engine.dispose()
+
+
+async def check_role_reset(uid, admin_id, *, before_reset=False):
+    engine = create_engine()
+    try:
+        if before_reset:
+            try:
+                async with engine.begin() as db:
+                    await db.execute(
+                        text("UPDATE users SET role=NULL,full_name=NULL,registered_at=NULL WHERE id=:uid"),
+                        {"uid": uid},
+                    )
+            except IntegrityError:
+                return
+            raise AssertionError("Runtime role bypassed the identity trigger")
+        async with engine.connect() as db:
+            logs = (
+                await db.execute(
+                    text("""
+                        SELECT a.actor_id,a.reason,a.old_values,a.new_values
+                        FROM audit_log a JOIN user_logs l ON l.id=a.user_log_id
+                        WHERE l.user_id=:uid AND l.event='participant_role_reset'
+                          AND a.action=l.event AND l.actor_id=a.actor_id AND l.reason=a.reason
+                    """),
+                    {"uid": uid},
+                )
+            ).all()
+            assert logs == [
+                (
+                    admin_id,
+                    "Ошибочно выбрана роль",
+                    {"role": "participant"},
+                    {"role": None, "registered": False},
+                )
+            ]
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM team_requests WHERE user_id=:uid AND status='withdrawn'"),
+                    {"uid": uid},
+                )
+                == 1
+            )
+    finally:
+        await engine.dispose()
+
+
+async def seed_legacy_participant(uid):
+    engine = create_engine()
+    try:
+        async with engine.begin() as db:
+            await db.execute(text("UPDATE users SET role='participant' WHERE id=:uid"), {"uid": uid})
     finally:
         await engine.dispose()
 
@@ -92,7 +146,7 @@ def verify():
         on = {"disabled": False, "reason": "Личность повторно проверена"}
         key = {"Idempotency-Key": "disable-organizer"}
         org.call(path, 403, off, **key)
-        candidate, _, _, another = applicant("organizer")
+        candidate, candidate_tg, candidate_id, another = applicant("organizer")
         assert another not in {r["code"] for r in org.call("/staff/team?view=pending")["items"]}
         decision(org, another, "reject", 403)
         # An independent decision and revocation serialize on the organizer identity.
@@ -127,6 +181,60 @@ def verify():
             "/me/team-request", 409, {"full_name": "Участник конкурса", "requested_role": "volunteer"}
         )
 
+        reset = f"/staff/participants/{candidate_id}/reset-role"
+        reason = {"reason": "Ошибочно выбрана роль"}
+        reset_key = {"Idempotency-Key": "reset-participant-role"}
+        extra_device = Client(server)
+        assert extra_device.login(candidate_tg)["id"] == candidate_id
+        org.call(reset, 403, reason, **reset_key)
+        candidate.call(reset, 403, reason, **reset_key)
+        admin.call(reset, 403, reason, **reset_key, **{"X-CSRF-Token": ""})
+        admin.call(reset, 422, {"reason": " "}, **reset_key)
+        asyncio.run(check_role_reset(candidate_id, admin_id, before_reset=True))
+        assert admin.call(reset, data=reason, **reset_key) == {"user_id": candidate_id}
+        assert admin.call(f"/staff/participants?q={candidate_tg}&include_unregistered=true") == []
+        for c in (candidate, extra_device):
+            c.call("/me", 401)
+        profile = candidate.login(candidate_tg)
+        assert profile["id"] == candidate_id and profile["telegram_id"] == candidate_tg
+        assert profile["role"] is profile["registered_at"] is profile["full_name"] is None
+        assert candidate.call("/me/team-request")["status"] == "withdrawn"
+        ticket = candidate.call(
+            "/me/team-request", data={"full_name": "Исправленная заявка", "requested_role": "organizer"}
+        )
+        decision(admin, ticket["code"], "organizer")
+        assert admin.call(reset, data=reason, **reset_key) == {"user_id": candidate_id}
+        assert candidate.login(candidate_tg)["role"] == "organizer"
+        asyncio.run(check_role_reset(candidate_id, admin_id))
+
+        legacy, legacy_tg = Client(server), 2**40 + secrets.randbelow(2**35)
+        legacy_id = legacy.login(legacy_tg)["id"]
+        asyncio.run(seed_legacy_participant(legacy_id))
+        lookup = f"/staff/participants?q={legacy_tg}"
+        assert admin.call(lookup) == []
+        assert org.call(lookup + "&include_unregistered=true") == []
+        (draft,) = admin.call(lookup + "&include_unregistered=true")
+        assert draft["id"] == legacy_id and not draft["registered"]
+        admin.call(
+            f"/staff/participants/{legacy_id}/reset-role", data=reason, **{"Idempotency-Key": "reset-draft"}
+        )
+        assert legacy.login(legacy_tg)["role"] is None
+
+        active, active_tg = Client(server), 2**40 + secrets.randbelow(2**35)
+        active_id = active.login(active_tg)["id"]
+        active.call("/me/registration", data={"full_name": "Участник с коинами"})
+        admin.call(
+            "/staff/transactions",
+            201,
+            {"user_id": active_id, "amount": 1, "reason": "Начисление"},
+            **{"Idempotency-Key": "test-award"},
+        )
+        refused = admin.call(
+            f"/staff/participants/{active_id}/reset-role", 409, reason, **{"Idempotency-Key": "reset-active"}
+        )
+        assert refused["detail"]["code"] == "participant_has_history"
+        assert active.call("/me")["role"] == "participant"
+
         replacement, rid, _, code = applicant("organizer")
         try:
             owner_appoint(code)
@@ -138,9 +246,7 @@ def verify():
         assert replacement.login(rid)["role"] == "admin"
         admin.call("/me", 401)
         admin.call("/auth/telegram", 403, {"initData": launch_data(aid)})
-    print(
-        "Team applications, permissions, bootstrap, recovery, concurrent operations and two-device revocation passed."
-    )
+    print("Team applications, permissions, role reset, bootstrap, recovery and two-device revocation passed.")
 
 
 if __name__ == "__main__":

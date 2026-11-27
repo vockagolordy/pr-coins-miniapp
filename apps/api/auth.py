@@ -119,6 +119,13 @@ async def current_profile(request: Request, response: Response, db: DB) -> Profi
 Current = Annotated[Profile, Depends(current_profile)]
 
 
+async def revoke_sessions(db, user_id):
+    await db.execute(
+        text("UPDATE sessions SET revoked_at=clock_timestamp() WHERE user_id=:uid AND revoked_at IS NULL"),
+        {"uid": user_id},
+    )
+
+
 def registered_roles(*roles: str):
     def require(profile: Current):
         if profile.role is None:

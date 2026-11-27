@@ -339,7 +339,12 @@ export function RegistrationApp() {
             ) : active === 'operations' && staff ? (
               <Operations onExpired={reauthenticate} />
             ) : active === 'overview' && staff ? (
-              <StaffAwards actorId={profile.id} csrf={current.csrf} onExpired={reauthenticate} />
+              <StaffAwards
+                actorId={profile.id}
+                admin={profile.role === 'admin'}
+                csrf={current.csrf}
+                onExpired={reauthenticate}
+              />
             ) : active === 'program' || (active === 'points' && staff) ? (
               <Program
                 key={active}
