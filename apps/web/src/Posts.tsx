@@ -27,6 +27,7 @@ interface QueueEntry extends PostResult {
   telegram_id: number
   submitted_at: string
   url: string
+  publication_key: string
   previous_id: number | null
 }
 interface Window {
@@ -136,6 +137,7 @@ export function PostForm({
           />
         </label>
         <p>
+          {kind === 'clip' && 'Можно прислать ссылку на клип или пост ВКонтакте. '}
           Добавьте отметку форума в публикацию.
           {kind === 'story' &&
             ' Сторис должна быть доступна во время проверки. За форум засчитывается до пяти сторис.'}
@@ -197,6 +199,7 @@ function Review({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const wallPost = item.publication_key.startsWith('wall')
   async function decide(decision: 'approve' | 'reject') {
     if (busy || (decision === 'reject' && !reason.trim())) return
     setBusy(true)
@@ -237,7 +240,7 @@ function Review({
         №{item.id} · На проверке · {date.format(new Date(item.submitted_at))} МСК
       </small>
       <h3>
-        {kinds[item.kind]} · {item.reward} коинов
+        {wallPost ? 'Пост ВКонтакте' : kinds[item.kind]} · {item.reward} коинов
       </h3>
       <p>
         {item.full_name} · Telegram ID {item.telegram_id}
@@ -248,6 +251,7 @@ function Review({
           Открыть публикацию ВКонтакте
         </a>
       </p>
+      {wallPost && <p>Проверьте, что клип из этого поста ещё не засчитан отдельной заявкой.</p>}
       {error && <p role="alert">{error}</p>}
       {reject ? (
         <form

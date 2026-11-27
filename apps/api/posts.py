@@ -25,6 +25,7 @@ from packages.db.ledger import queue_post_notice, record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Publications"])
 Kind = Literal["clip", "story"]
+PUBLICATION_TYPES = {"clip": {"clip", "wall"}, "story": {"story"}}
 PENDING_LIMIT = 10
 HOURLY_LIMIT = 20
 
@@ -71,7 +72,8 @@ class QueueEntry(Post):
 
 
 def publication_key(kind, url):
-    error = denied(422, "invalid_publication", "Нужна ссылка на выбранный тип публикации ВКонтакте.")
+    expected = "ВК Клип или пост ВКонтакте" if kind == "clip" else "сторис ВКонтакте"
+    error = denied(422, "invalid_publication", f"Нужна ссылка на {expected}.")
     try:
         link = urlsplit(url)
     except ValueError:
@@ -89,8 +91,8 @@ def publication_key(kind, url):
         if len(values) != 1 or re.fullmatch(r"(?:clip|story)-?[0-9]+_[0-9]+", target):
             raise error
         target = values[0].split("/", 1)[0]
-    match = re.fullmatch(r"(clip|story)(-?[1-9][0-9]*)_([1-9][0-9]*)", target)
-    if not match or match[1] != kind:
+    match = re.fullmatch(r"(clip|story|wall)-?[1-9][0-9]*_[1-9][0-9]*", target)
+    if not match or match[1] not in PUBLICATION_TYPES[kind]:
         raise error
     return target
 

@@ -132,6 +132,8 @@ def verify():
             "https://vk.com/clip-12_1?z=clip-12_2",
         ):
             write(user, "/me/posts", {"kind": "clip", "url": url}, 422)
+        write(user, "/me/posts", {"kind": "clip", "url": "https://example.org/wall-12_1"}, 422)
+        write(user, "/me/posts", {"kind": "story", "url": "https://vk.com/wall-12_1"}, 422)
         stories = [submit(user, "story", n) for n in range(1, 7)]
         assert user.call("/me/balance")["balance"] == 0
         assert len(user.call("/me/history")) == 6 and len(admin.call("/staff/posts")) == 6
@@ -215,7 +217,32 @@ def verify():
             ]
             == "submission_rate"
         )
-    print("Publication windows, concurrent decisions, ledger history and bot notification retries verified.")
+
+        wall_url = "https://vk.com/wall-12_10"
+        wall = submit(user, "clip", 10, url=wall_url)
+        assert wall["publication_key"] == "wall-12_10" and wall["reward"] == 5
+        variant = "https://m.vk.ru/club12?w=wall-12_10"
+        assert submit(user, "clip", 10, url=variant) == wall
+        another_user = Client(server)
+        another_user.login(990006)
+        another_user.call("/me/registration", data={"full_name": "Третий участник"})
+        duplicate = submit(another_user, "clip", 10, url=variant)
+        assert {wall["id"], duplicate["id"]} <= {p["id"] for p in org.call("/staff/posts")}
+        with ThreadPoolExecutor() as pool:
+            outcomes = list(pool.map(approve, (admin, org), (wall, duplicate)))
+        assert sorted(p["status"] for p in outcomes) == ["approved", "duplicate"]
+        another_post = submit(user, "clip", 11, url="https://vk.com/wall-12_11")
+        rejected = write(
+            org,
+            f"/staff/posts/{another_post['id']}/decision",
+            {"decision": "reject", "reason": "Нет отметки форума"},
+            200,
+        )
+        assert rejected["status"] == "rejected"
+        clip_in_wall = submit(another_user, "clip", 1, url=wall_url + "?z=clip-12_1")
+        assert clip_in_wall["publication_key"] == "clip-12_1"
+        assert approve(admin, clip_in_wall)["status"] == "duplicate"
+    print("Publication formats, windows, moderation, ledger history and bot notification retries verified.")
 
 
 if __name__ == "__main__":
