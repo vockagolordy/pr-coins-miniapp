@@ -113,6 +113,7 @@ def verify():
             ):
                 client.call(path, 403)
             write(client, block, payload, 403)
+        write(org, block, payload, 403)
         assert len(org.call("/staff/participants?q=%D0%B8%D0%B2%D0%B0%D0%BD%D0%BE%D0%B2")) == 12
         assert admin.call("/staff/participants?q=990005") == []
         pid = next(p["id"] for p in org.call("/staff/activities") if p["kind"] == "question")
@@ -140,8 +141,12 @@ def verify():
         )
         assert next(r for r in feed if r["id"] == tid)["status"] == "cancelled"
         write(admin, block, dict(payload, reason=" "), 422)
+        second_admin_session = Client(server)
+        second_admin_session.login(990001)
         with ThreadPoolExecutor() as pool:
-            results = list(pool.map(lambda c: write(c, block, payload, (200, 409)), (org, admin)))
+            results = list(
+                pool.map(lambda c: write(c, block, payload, (200, 409)), (admin, second_admin_session))
+            )
         assert len([r for r in results if r.get("blocked")]) == 1
         asyncio.run(check_block(uid))
         assert user.call("/me/ranking")["own"] is None
@@ -159,8 +164,10 @@ def verify():
         ]:
             assert write(c, path, body, 409)["detail"]["code"] == "participant_blocked"
         unblocked = dict(payload, blocked=False)
+        for client in (org, vol, user):
+            write(client, block, unblocked, 403)
         key = uuid4().hex
-        assert write(org, block, unblocked, 200, key) == write(org, block, unblocked, 200, key)
+        assert write(admin, block, unblocked, 200, key) == write(admin, block, unblocked, 200, key)
         assert user.call("/me/ranking")["own"] == {"place": 10, "balance": 24}
         assert write(admin, review, {"decision": "approve"}, 200)["status"] == "approved"
         assert org.call("/staff/transactions?limit=1")[0]["publication_url"] == post["url"]

@@ -1,10 +1,10 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import Field
 from sqlalchemy import text
 
-from apps.api.auth import DB, Current, Profile, Registration, denied, revoke_sessions
+from apps.api.auth import DB, Current, Profile, Registration, denied, registered_roles, revoke_sessions
 from apps.api.awards import Cancellation, PathID, Staff
 from apps.api.idempotency import Key, begin_mutation
 from apps.api.program import Fields
@@ -12,6 +12,8 @@ from packages.db.ledger import record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Team"])
 TeamRole = Literal["volunteer", "organizer"]
+TeamStaff = Annotated[Profile, Depends(registered_roles("admin", "organizer", "volunteer"))]
+TEAM_ROLES = ("volunteer", "organizer")
 Code = Annotated[str, Path(pattern="^[A-F0-9]{12}$")]
 PUBLIC = "code,user_id,full_name,requested_role,status"
 
@@ -32,8 +34,8 @@ class AccessResult(Fields):
     disabled: bool
 
 
-def allowed_roles(manager: Profile):
-    return ["volunteer", "organizer"] if manager.role == "admin" else ["volunteer"]
+def reviewable_roles(manager: Profile):
+    return TEAM_ROLES if manager.role == "admin" else ("volunteer",)
 
 
 async def latest(db, uid):
@@ -122,21 +124,23 @@ async def withdraw(code: Code, profile: Current, db: DB):
 
 @router.get("/staff/team")
 async def directory(
-    staff: Staff,
+    staff: TeamStaff,
     db: DB,
     view: Literal["pending", "members"],
     after_id: Annotated[int, Query(ge=0, lt=2**63)] = 0,
 ):
     if view == "pending":
+        if staff.role == "volunteer":
+            raise denied(403, "role_forbidden", "Для вашей роли действие недоступно.")
+        roles = reviewable_roles(staff)
         query = """SELECT user_id AS id,full_name,requested_role AS role,code,false AS disabled
                    FROM team_requests WHERE status='pending' AND user_id>:after
                    AND requested_role=ANY(CAST(:roles AS text[])) ORDER BY user_id LIMIT 51"""
     else:
+        roles = TEAM_ROLES
         query = """SELECT id,full_name,role,NULL::text AS code,access_disabled AS disabled
                    FROM users WHERE role=ANY(CAST(:roles AS text[])) AND id>:after ORDER BY id LIMIT 51"""
-    rows = (
-        (await db.execute(text(query), {"roles": allowed_roles(staff), "after": after_id})).mappings().all()
-    )
+    rows = (await db.execute(text(query), {"roles": roles, "after": after_id})).mappings().all()
     return {"items": rows[:50], "next": rows[49]["id"] if len(rows) > 50 else None}
 
 
@@ -193,7 +197,7 @@ async def close_application(db, row, actor_id, role):
 @router.post("/staff/team/requests/{code}/decision")
 async def decide(code: Code, payload: Decision, staff: Staff, db: DB):
     row = await locked_application(db, code)
-    roles = allowed_roles(staff)
+    roles = reviewable_roles(staff)
     if row["requested_role"] not in roles or (payload.result != "reject" and payload.result not in roles):
         raise denied(403, "role_forbidden", "Недостаточно прав для этой роли.")
     return await close_application(db, row, staff.id, None if payload.result == "reject" else payload.result)
@@ -217,15 +221,15 @@ async def set_access(db, uid, actor_id, disabled, reason):
 
 @router.post("/staff/team/members/{user_id}/access")
 async def access(user_id: PathID, payload: AccessChange, staff: Staff, key: Key, db: DB):
-    if not payload.disabled and staff.role != "admin":
-        raise denied(403, "role_forbidden", "Восстановить доступ может только администратор.")
+    if staff.role != "admin":
+        raise denied(403, "role_forbidden", "Изменить доступ сотрудника может только администратор.")
     member = (
         (
             await db.execute(
                 text(
-                    "SELECT role,access_disabled FROM users WHERE id=:uid AND role=ANY(CAST(:roles AS text[])) FOR UPDATE"
+                    "SELECT access_disabled FROM users WHERE id=:uid AND role=ANY(CAST(:roles AS text[])) FOR UPDATE"
                 ),
-                {"uid": user_id, "roles": allowed_roles(staff)},
+                {"uid": user_id, "roles": TEAM_ROLES},
             )
         )
         .mappings()

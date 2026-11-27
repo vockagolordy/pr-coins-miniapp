@@ -98,7 +98,7 @@ def verify():
         for kind in ("clip", "story"):
             p = write(user, "/me/posts", {"kind": kind, "url": f"https://vk.com/{kind}-12_1"})
             write(org, f"/staff/posts/{p['id']}/decision", {"decision": "approve"}, 200)
-        write(org, f"/staff/participants/{uid}/block", {"blocked": True, "reason": "Demo"}, 200)
+        write(admin, f"/staff/participants/{uid}/block", {"blocked": True, "reason": "Demo"}, 200)
         keys = [uuid4().hex, uuid4().hex]
         with ThreadPoolExecutor() as pool:
             results = list(
@@ -119,7 +119,7 @@ def verify():
         assert len(result["candidates"]) == 12
         assert uid not in [p["id"] for p in result["candidates"]]
         assert result["recorded_at"].endswith("+03:00")
-        write(org, f"/staff/participants/{uid}/block", {"blocked": False, "reason": "Demo"}, 200)
+        write(admin, f"/staff/participants/{uid}/block", {"blocked": False, "reason": "Demo"}, 200)
         write(org, "/staff/transactions", {"user_id": uid, "amount": 200, "reason": "After cutoff"})
         assert admin.call(PATH)["winners"] == winners
         user.call("/me/finals", 404)

@@ -225,6 +225,8 @@ async def operations(staff: Staff, db: DB, before_id: Cursor = None, limit: Limi
 
 @router.post("/staff/participants/{user_id}/block", response_model=BlockStatus)
 async def set_block(user_id: PathID, payload: BlockChange, staff: Staff, key: Key, db: DB):
+    if staff.role != "admin":
+        raise denied(403, "role_forbidden", "Изменить блокировку участника может только администратор.")
     mutation = await begin_mutation(db, staff.id, "set_block", key, user_id, payload)
     if mutation.cached is not None:
         return mutation.cached

@@ -710,6 +710,10 @@ export function StaffAwards({
                 >
                   Выдать баллы
                 </button>{' '}
+              </>
+            )}
+            {admin && recipient.registered && (
+              <>
                 <button type="button" onClick={() => setEditor('block')}>
                   {recipient.blocked ? 'Снять блокировку' : 'Заблокировать'}
                 </button>{' '}

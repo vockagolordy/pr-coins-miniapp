@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, ApiError, post, submitAction } from './session'
-import { roles } from './navigation'
+import { type Role, roles } from './navigation'
+import { ApiError, api, post, submitAction } from './session'
 import ui from './Team.module.css'
 
 type TeamRole = 'volunteer' | 'organizer'
@@ -114,18 +114,20 @@ export function TeamApplication({
 
 export function TeamDesk({
   actor,
-  admin,
+  role,
   csrf,
   botLink,
   onExpired,
 }: {
   actor: number
-  admin: boolean
+  role: Exclude<Role, 'participant'>
   csrf: string
   botLink: string | null
   onExpired: () => void
 }) {
-  const [view, setView] = useState<'pending' | 'members'>('pending')
+  const admin = role === 'admin'
+  const canReview = role !== 'volunteer'
+  const [view, setView] = useState<'pending' | 'members'>(canReview ? 'pending' : 'members')
   const [page, setPage] = useState(0)
   const [next, setNext] = useState<number | null>(null)
   const [items, setItems] = useState<Member[]>([])
@@ -204,30 +206,34 @@ export function TeamDesk({
   }
   return (
     <div className={ui.panel}>
-      <label>
-        Ссылка для команды
-        <input readOnly value={invite} onFocus={(e) => e.target.select()} />
-      </label>
-      <button type="button" onClick={copy}>
-        Скопировать ссылку
-      </button>
-      <div className={ui.switches}>
-        {(['pending', 'members'] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={view === key}
-            onClick={() => {
-              setPage(0)
-              setView(key)
-              setNotice('')
-              refresh((n) => n + 1)
-            }}
-          >
-            {key === 'pending' ? 'Заявки' : 'Сотрудники'}
+      {canReview && (
+        <>
+          <label>
+            Ссылка для команды
+            <input readOnly value={invite} onFocus={(e) => e.target.select()} />
+          </label>
+          <button type="button" onClick={copy}>
+            Скопировать ссылку
           </button>
-        ))}
-      </div>
+          <div className={ui.switches}>
+            {(['pending', 'members'] as const).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={view === key}
+                onClick={() => {
+                  setPage(0)
+                  setView(key)
+                  setNotice('')
+                  refresh((n) => n + 1)
+                }}
+              >
+                {key === 'pending' ? 'Заявки' : 'Сотрудники'}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {loading ? (
         <p role="status">Загружаем…</p>
       ) : (
@@ -235,18 +241,14 @@ export function TeamDesk({
         !items.length && <p>{view === 'pending' ? 'Ожидающих заявок нет.' : 'Список сотрудников пуст.'}</p>
       )}
       {items.map((member) => (
-        <form
-          key={member.id + ':' + view + ':' + member.disabled}
-          onSubmit={(e) => save(e, member)}
-          className={ui.card}
-        >
+        <div key={member.id + ':' + view + ':' + member.disabled} className={ui.card}>
           <strong>{member.full_name ?? 'Профиль №' + member.id}</strong>
           <p>
             {roles[member.role]}
             {!member.code && (member.disabled ? ' · Доступ отключён' : ' · Доступ действует')}
           </p>
-          {member.code ? (
-            <>
+          {member.code && canReview && (
+            <form onSubmit={(e) => save(e, member)} className={ui.panel}>
               <p>
                 Номер заявки <b className={ui.code}>{member.code}</b>
               </p>
@@ -265,21 +267,20 @@ export function TeamDesk({
               <button disabled={busy} type="submit">
                 Сохранить решение
               </button>
-            </>
-          ) : (
-            (!member.disabled || admin) && (
-              <>
-                <label>
-                  Причина
-                  <input name="reason" required maxLength={500} />
-                </label>
-                <button disabled={busy} type="submit">
-                  {member.disabled ? 'Восстановить доступ' : 'Отключить на всех устройствах'}
-                </button>
-              </>
-            )
+            </form>
           )}
-        </form>
+          {!member.code && admin && (
+            <form onSubmit={(e) => save(e, member)} className={ui.panel}>
+              <label>
+                Причина
+                <input name="reason" required maxLength={500} />
+              </label>
+              <button disabled={busy} type="submit">
+                {member.disabled ? 'Восстановить доступ' : 'Отключить на всех устройствах'}
+              </button>
+            </form>
+          )}
+        </div>
       ))}
       {next !== null && (
         <button type="button" onClick={() => setPage(next)}>

@@ -137,9 +137,13 @@ def verify():
         decision(org, code, "organizer", 403)
         decision(org, code, "volunteer")
         assert vol.login(vid)["role"] == "volunteer"
-        vol.call("/staff/team?view=members", 403)
+        for member in (admin, org, vol):
+            directory = member.call("/staff/team?view=members")
+            assert {row["id"]: row["role"] for row in directory["items"]} == {
+                org_id: "organizer",
+                vol_id: "volunteer",
+            }
         vol.call("/staff/qr")
-        assert all(r["role"] == "volunteer" for r in org.call("/staff/team?view=members")["items"])
 
         path = f"/staff/team/members/{org_id}/access"
         off = {"disabled": True, "reason": "Отзыв"}
@@ -149,6 +153,8 @@ def verify():
         candidate, candidate_tg, candidate_id, another = applicant("organizer")
         assert another not in {r["code"] for r in org.call("/staff/team?view=pending")["items"]}
         decision(org, another, "reject", 403)
+        vol.call("/staff/team?view=pending", 403)
+        decision(vol, another, "reject", 403)
         # An independent decision and revocation serialize on the organizer identity.
         _, _, _, racing = applicant("volunteer")
         with ThreadPoolExecutor() as pool:
@@ -166,9 +172,19 @@ def verify():
         asyncio.run(check_audit(org_id))
 
         vol_path = f"/staff/team/members/{vol_id}/access"
-        org.call(vol_path, data=off, **key)
-        org.call(vol_path, 403, on, **{"Idempotency-Key": "restore"})
+        for member in (org, vol):
+            member.call(vol_path, 403, off, **key)
+            member.call(vol_path, 403, on, **{"Idempotency-Key": "restore"})
+        vol.call("/staff/qr")
+        disable_volunteer = {"Idempotency-Key": "disable-volunteer"}
+        admin.call(vol_path, data=off, **disable_volunteer)
+        assert any(
+            row["id"] == vol_id and row["disabled"] for row in org.call("/staff/team?view=members")["items"]
+        )
         vol.call("/staff/qr", 401)
+        vol.call("/staff/team?view=members", 401)
+        admin.call(vol_path, data=on, **{"Idempotency-Key": "restore-volunteer"})
+        assert vol.login(vid)["role"] == "volunteer"
         decision(admin, another, "reject")
         assert candidate.call("/me/team-request")["status"] == "rejected"
         again = candidate.call(
@@ -177,6 +193,7 @@ def verify():
         candidate.call(f"/me/team-request/{again['code']}/withdraw", data={})
         decision(admin, again["code"], "organizer", 409)
         candidate.call("/me/registration", data={"full_name": "Участник конкурса"})
+        candidate.call("/staff/team?view=members", 403)
         candidate.call(
             "/me/team-request", 409, {"full_name": "Участник конкурса", "requested_role": "volunteer"}
         )

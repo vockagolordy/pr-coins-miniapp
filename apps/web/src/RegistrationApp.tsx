@@ -316,10 +316,10 @@ export function RegistrationApp() {
         {active && (
           <>
             <h1>{sections[active][0]}</h1>
-            {active === 'team' && staff ? (
+            {active === 'team' && profile.role !== 'participant' ? (
               <TeamDesk
                 actor={profile.id}
-                admin={profile.role === 'admin'}
+                role={profile.role}
                 csrf={current.csrf}
                 botLink={botLink}
                 onExpired={reauthenticate}
