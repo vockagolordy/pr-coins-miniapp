@@ -17,7 +17,8 @@ const css = output.find((asset) => asset.fileName.endsWith('.css'))
 if (!script || !css) throw new Error('Missing participant preview assets')
 const mock = await readFile(new URL('./participant.js', import.meta.url), 'utf8')
 const program = JSON.parse(await readFile(new URL('../../../packages/db/forum_program.json', import.meta.url), 'utf8'))
-const preview = `(${mock})(${JSON.stringify(program)})`
+const rates = JSON.parse(await readFile(new URL('../../../packages/db/forum_rewards.json', import.meta.url), 'utf8'))
+const preview = `(${mock})(${JSON.stringify(program)}, ${JSON.stringify(rates)})`
 const licenses = await Promise.all(['Onder-license.txt', 'Rubik-OFL.txt', 'Spectral-OFL.txt'].map(
   (name) => readFile(resolve(root, 'public/font-licenses/', name), 'utf8'),
 ))

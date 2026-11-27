@@ -166,7 +166,7 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
               {!!entry.activities.length && (
                 <span className={ui.rewardTag}>
                   <ParticipantIcon name="coins" />
-                  {entry.activities.length === 1 ? '+' + entry.activities[0].reward + ' PR' : 'За коины'}
+                  {entry.activities.map((activity) => '+' + activity.reward).join(' / ')} PR
                 </span>
               )}
               <span className={ui.disclosure}>
@@ -175,7 +175,7 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
             </summary>
             <div className={ui.eventBody}>
               {entry.description && <p className={styles.description}>{entry.description}</p>}
-              {entry.activities.length ? (
+              {!!entry.activities.length && (
                 <ul>
                   {entry.activities.map((a) => (
                     <li key={a.id}>
@@ -186,8 +186,6 @@ function ParticipantProgram({ entries }: { entries: Entry[] }) {
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p>Без начисления коинов.</p>
               )}
               {entry.activities.some((a) => a.kind === 'npk') && (
                 <p>Для всех секций НПК действует один QR. Коины начисляются один раз на участника.</p>
@@ -490,7 +488,7 @@ export function Program({
                 <h3>{entry.title}</h3>
                 {entry.speaker && <p>Спикер · {entry.speaker}</p>}
                 {entry.description && <p className={styles.description}>{entry.description}</p>}
-                {entry.activities.length ? (
+                {!!entry.activities.length && (
                   <ul>
                     {entry.activities.map((a) => (
                       <li key={a.id}>
@@ -499,8 +497,6 @@ export function Program({
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <small>Без начисления баллов</small>
                 )}
                 {entry.activities.some((a) => a.kind === 'npk') && (
                   <p>Для всех секций НПК действует один QR. Коины начисляются один раз на участника.</p>

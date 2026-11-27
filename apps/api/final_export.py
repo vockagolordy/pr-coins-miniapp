@@ -45,22 +45,13 @@ def export_workbook(snapshot, winners, recorded_at):
             sheet.write_row(index, 0, values)
         sheet.freeze_panes(4, 2)
         sheet.autofilter(3, 0, 3 + len(rows), len(columns) - 1)
-        prizes = book.add_worksheet("Призы")
-        prizes.write("A1", "Распределение призов", title)
-        prizes.write_row(3, 0, ["Место", "Приз", "Победитель", "Баланс"], header)
-        prizes.set_column(0, 0, 10)
-        prizes.set_column(1, 2, 36)
-        prizes.set_column(3, 3, 14)
+        top = book.add_worksheet("Топ-10")
+        top.write("A1", "Топ-10 форума", title)
+        top.write_row(3, 0, ["Место", "Участник", "Баланс"], header)
+        top.set_column(0, 0, 10)
+        top.set_column(1, 1, 36)
+        top.set_column(2, 2, 14)
         for index, award in enumerate(winners, 4):
             person = award["winner"]
-            prizes.write_row(
-                index,
-                0,
-                [
-                    award["place"],
-                    award["prize"],
-                    person["full_name"] if person else "Не присуждён",
-                    person["balance"] if person else None,
-                ],
-            )
+            top.write_row(index, 0, [award["place"], person["full_name"], person["balance"]])
     return output.getvalue()

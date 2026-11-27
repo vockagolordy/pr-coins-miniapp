@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, ApiError, submitAction } from './session'
 import styles from './Program.module.css'
 
@@ -7,12 +7,11 @@ type StaffFinal = {
   recorded_at: string
   recorded_by: number
   published_at: string | null
-  candidates: Candidate[]
-  winners: { place: number; prize: string; winner: Candidate | null }[]
+  winners: { place: number; winner: Candidate }[]
 }
 type PublicFinal = {
   published_at: string
-  winners: { place: number; prize: string; name: string | null; own: boolean }[]
+  winners: { place: number; name: string; balance: number; own: boolean }[]
 }
 const date = new Intl.DateTimeFormat('ru-RU', {
   timeZone: 'Europe/Moscow',
@@ -80,12 +79,13 @@ export function ParticipantFinals({ onExpired }: { onExpired(): void }) {
   return (
     <section className={styles.list}>
       <small>Объявлены {time(result.published_at)}</small>
+      {result.winners.length === 0 && <p>В списке нет участников.</p>}
       {result.winners.map((row) => (
         <article key={row.place}>
           <small>{row.place}-е место</small>
-          <h2>{row.prize}</h2>
-          <p>{row.name ?? 'Приз не присуждён'}</p>
-          {row.own && <strong>Ваш приз</strong>}
+          <h2>{row.name}</h2>
+          <p>PR-коины: {row.balance}</p>
+          {row.own && <strong>Вы</strong>}
         </article>
       ))}
     </section>
@@ -94,19 +94,9 @@ export function ParticipantFinals({ onExpired }: { onExpired(): void }) {
 
 export function StaffFinals({ actor, csrf, onExpired }: { actor: number; csrf: string; onExpired(): void }) {
   const { result, setResult, error, setError, refresh } = useFinal<StaffFinal>('/staff/finals', onExpired)
-  const [prizes, setPrizes] = useState<string[] | null>(null)
+  const [confirmDraw, setConfirmDraw] = useState(false)
   const [busy, setBusy] = useState(false)
   const [confirmPublish, setConfirmPublish] = useState(false)
-  function review(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget).getAll('prize').map((v) => String(v).trim())
-    if (values.some((v) => !v)) {
-      setError('Введите названия всех трёх призов.')
-      return
-    }
-    setError('')
-    setPrizes(values)
-  }
   async function save() {
     if (busy) return
     setBusy(true)
@@ -123,22 +113,23 @@ export function StaffFinals({ actor, csrf, onExpired }: { actor: number; csrf: s
         )
         setResult({ ...result, ...publication })
         setConfirmPublish(false)
-      } else if (result === null && prizes) {
+      } else if (result === null && confirmDraw) {
         const draw = await submitAction<StaffFinal>(
           actor,
           csrf,
           '/staff/finals',
-          { prizes },
+          {},
           'POST',
           'prcoins.finals',
         )
         setResult(draw)
-        setPrizes(null)
+        setConfirmDraw(false)
       }
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onExpired()
       else if (e instanceof ApiError && e.status === 409) {
-        setPrizes(null)
+        setConfirmDraw(false)
+        setConfirmPublish(false)
         refresh()
       } else setError(e instanceof ApiError ? e.message : 'Ответ не получен. Повторите запрос.')
     } finally {
@@ -149,34 +140,24 @@ export function StaffFinals({ actor, csrf, onExpired }: { actor: number; csrf: s
   if (result === null)
     return (
       <section className={styles.list}>
-        <form className={styles.editor} onSubmit={review}>
-          <fieldset disabled={prizes !== null}>
-            <h2>Три основных приза</h2>
-            {[1, 2, 3].map((place) => (
-              <label key={place}>
-                {place}-е место
-                <input required maxLength={200} name="prize" />
-              </label>
-            ))}
-            <button type="submit" className={styles.primary}>
-              Проверить призы
-            </button>
-          </fieldset>
-        </form>
-        {prizes && (
+        {confirmDraw ? (
           <article>
-            <h2>Подтверждение розыгрыша</h2>
+            <h2>Зафиксировать топ-10?</h2>
             <p>
-              Баллы и состав претендентов будут зафиксированы. При ничьей победитель выбирается случайно.
-              Розыгрыш проводится один раз.
+              Итоги фиксируются один раз по текущим балансам. При равенстве баллов места распределяются
+              случайно.
             </p>
             <button type="button" className={styles.primary} disabled={busy} onClick={save}>
-              Зафиксировать и разыграть
+              Подтвердить фиксацию
             </button>{' '}
-            <button type="button" disabled={busy} onClick={() => setPrizes(null)}>
-              Изменить призы
+            <button type="button" disabled={busy} onClick={() => setConfirmDraw(false)}>
+              Назад
             </button>
           </article>
+        ) : (
+          <button type="button" className={styles.primary} onClick={() => setConfirmDraw(true)}>
+            Зафиксировать топ-10
+          </button>
         )}
         {error && <p role="alert">{error}</p>}
       </section>
@@ -191,30 +172,16 @@ export function StaffFinals({ actor, csrf, onExpired }: { actor: number; csrf: s
           ? 'Опубликованы ' + time(result.published_at)
           : 'Итоги видны только сотрудникам.'}
       </p>
+      {result.winners.length === 0 && <p>В списке нет участников.</p>}
       {result.winners.map((row) => (
         <article key={row.place}>
           <small>{row.place}-е место</small>
-          <h2>{row.prize}</h2>
+          <h2>{row.winner.full_name}</h2>
           <p>
-            {row.winner
-              ? row.winner.full_name + ' · №' + row.winner.id + ' · ' + row.winner.balance + ' коинов'
-              : 'Приз не присуждён'}
+            №{row.winner.id} · PR-коины: {row.winner.balance}
           </p>
         </article>
       ))}
-      <details>
-        <summary>Претенденты на момент фиксации · {result.candidates.length}</summary>
-        <ul>
-          {result.candidates.map((c) => (
-            <li key={c.id}>
-              <span>
-                {c.full_name} · №{c.id}
-              </span>
-              <strong>{c.balance}</strong>
-            </li>
-          ))}
-        </ul>
-      </details>
       <a href="/api/v1/staff/finals/export.xlsx" download="pr-coins-finals.xlsx">
         Скачать итоги в XLSX
       </a>
@@ -222,7 +189,7 @@ export function StaffFinals({ actor, csrf, onExpired }: { actor: number; csrf: s
         (confirmPublish ? (
           <article>
             <h2>Опубликовать итоги?</h2>
-            <p>Все участники увидят призовые места и имена победителей.</p>
+            <p>Все участники увидят зафиксированный топ-10.</p>
             <button type="button" disabled={busy} onClick={save} className={styles.primary}>
               Подтвердить публикацию
             </button>{' '}

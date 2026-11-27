@@ -20,7 +20,6 @@ from tests.integration.probe_ranking import seed
 from tests.integration.probe_server import serve
 
 PATH = "/staff/finals"
-PRIZES = ["Первый приз", "Второй приз", "Третий приз"]
 
 
 async def check_journal():
@@ -40,7 +39,7 @@ async def check_journal():
                 WHERE a.action=u.event AND u.event='prize_awarded'
             """)
                 )
-                == 3
+                == 10
             )
     finally:
         await engine.dispose()
@@ -68,11 +67,10 @@ def verify():
     b = Candidate(id=2, full_name="B", balance=10)
     c = Candidate(id=3, full_name="C", balance=1)
     for candidates, expected in [([], []), ([a], [10]), ([a, b], [10, 10]), ([c, b, a], [10, 10, 1])]:
-        awards = allocate(candidates, PRIZES)
-        assert len(awards) == 3
-        chosen = [award.winner for award in awards if award.winner]
-        assert [p.balance for p in chosen] == expected
-        assert len({p.id for p in chosen}) == len(chosen)
+        places = allocate(candidates)
+        assert [row.place for row in places] == list(range(1, len(expected) + 1))
+        assert [row.winner.balance for row in places] == expected
+        assert len({row.winner.id for row in places}) == len(places)
     asyncio.run(seed())
     with (
         patch.dict(os.environ, PRCOINS_REVIEW_KEY=TOKEN, MINI_APP_URL=ORIGIN),
@@ -83,7 +81,7 @@ def verify():
             client.login(i)
         rival = Client(server)
         rival.login(990002)
-        payload = {"prizes": PRIZES}
+        payload = {}
         for client in (vol, user):
             write(client, PATH, payload, 403)
             client.call(PATH, 403)
@@ -114,12 +112,16 @@ def verify():
             write((admin, rival)[results.index(result)], PATH, payload, 201, keys[results.index(result)])
             == result
         )
-        assert [w["winner"]["balance"] for w in result["winners"]] == [100, 100, 90]
+        winners = result["winners"]
+        assert [w["place"] for w in winners] == list(range(1, 11))
+        assert [w["winner"]["balance"] for w in winners] == [100, 100, 90, 80, 70, 60, 50, 40, 30, 20]
+        assert len({w["winner"]["id"] for w in winners}) == 10
+        assert len(result["candidates"]) == 12
         assert uid not in [p["id"] for p in result["candidates"]]
         assert result["recorded_at"].endswith("+03:00")
         write(org, f"/staff/participants/{uid}/block", {"blocked": False, "reason": "Demo"}, 200)
         write(org, "/staff/transactions", {"user_id": uid, "amount": 200, "reason": "After cutoff"})
-        assert admin.call(PATH)["winners"] == result["winners"]
+        assert admin.call(PATH)["winners"] == winners
         user.call("/me/finals", 404)
         assert org.call(PATH)["published_at"] is None
         with org.browser.open(server + "/api/v1" + PATH + "/export.xlsx") as response:
@@ -135,8 +137,9 @@ def verify():
             and person[next(i for i, v in enumerate(header) if v.endswith(f"№{pid}"))] == 12
         )
         assert sum(r[2] for r in people) == 18 + 100 + 100 + 90 + 80 + 70 + 60 + 50 + 40 + 30 + 20 + 20
-        prizes = sheet_rows(data, 2)[2:]
-        assert [r[2] for r in prizes] == [w["winner"]["full_name"] for w in result["winners"]]
+        title, columns, *top = sheet_rows(data, 2)
+        assert title == ["Топ-10 форума"] and columns == ["Место", "Участник", "Баланс"]
+        assert top == [[w["place"], w["winner"]["full_name"], w["winner"]["balance"]] for w in winners]
         if dest := os.getenv("FINALS_SAMPLE_PATH"):
             Path(dest).write_bytes(data)
         with ThreadPoolExecutor() as pool:
@@ -147,13 +150,14 @@ def verify():
             )
         assert dates[0] == dates[1] == org.call(PATH)["published_at"]
         public = user.call("/me/finals")
-        assert len(public["winners"]) == 3 and public["published_at"] == dates[0]
-        assert all(set(w) == {"place", "prize", "name", "own"} and not w["own"] for w in public["winners"])
+        assert public["published_at"] == dates[0]
+        assert [(w["place"], w["balance"]) for w in public["winners"]] == [(r[0], r[2]) for r in top]
+        assert all(set(w) == {"place", "name", "balance", "own"} and not w["own"] for w in public["winners"])
         winner = Client(server)
-        winner.login(next(int(r[1]) for r in people if r[0] == prizes[0][2]))
+        winner.login(next(int(r[1]) for r in people if r[0] == top[0][1]))
         assert winner.call("/me/finals")["winners"][0]["own"]
         asyncio.run(check_journal())
-    print("Finalization, tie-breaking, award journals and immutable snapshots verified.")
+    print("Top 10, tie-breaking, award journals and immutable snapshots verified.")
 
 
 if __name__ == "__main__":

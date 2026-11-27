@@ -1,10 +1,9 @@
 import json
 import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
 
 from fastapi import APIRouter, Response
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel
 from sqlalchemy import text
 
 from apps.api.auth import DB, denied
@@ -17,16 +16,8 @@ from packages.db.contest import snapshot
 from packages.db.ledger import record_user_action
 
 router = APIRouter(prefix="/api/v1", tags=["Contest results"])
-Prize = Annotated[
-    str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$"),
-]
 MSK = timezone(timedelta(hours=3))
-
-
-class Draw(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    prizes: tuple[Prize, Prize, Prize]
+TOP_LIMIT = 10
 
 
 class Candidate(BaseModel):
@@ -35,10 +26,9 @@ class Candidate(BaseModel):
     balance: int
 
 
-class Award(BaseModel):
+class FinalPlace(BaseModel):
     place: int
-    prize: str
-    winner: Candidate | None
+    winner: Candidate
 
 
 class Final(BaseModel):
@@ -47,24 +37,27 @@ class Final(BaseModel):
     published_at: datetime | None = None
     recorded_by: int
     candidates: list[Candidate]
-    winners: list[Award]
+    winners: list[FinalPlace]
 
 
-def allocate(candidates, prizes):
+def allocate(candidates: list[Candidate]) -> list[FinalPlace]:
     remaining = list(candidates)
     winners = []
-    for place, prize in enumerate(prizes, 1):
-        winner = None
-        if remaining:
-            highest = max(c.balance for c in remaining)
-            winner = secrets.choice([c for c in remaining if c.balance == highest])
-            remaining.remove(winner)
-        winners.append(Award(place=place, prize=prize, winner=winner))
+    for place in range(1, min(len(remaining), TOP_LIMIT) + 1):
+        highest = max(c.balance for c in remaining)
+        winner = secrets.choice([c for c in remaining if c.balance == highest])
+        remaining.remove(winner)
+        winners.append(FinalPlace(place=place, winner=winner))
     return winners
 
 
+def saved_placements(winners):
+    # Older snapshots also stored a row for each unfilled prize place.
+    return [award for award in winners if award["winner"] is not None]
+
+
 @router.post("/staff/finals", response_model=Final, status_code=201)
-async def draw(payload: Draw, staff: Staff, key: Key, db: DB):
+async def draw(payload: Fields, staff: Staff, key: Key, db: DB):
     mutation = await begin_mutation(db, staff.id, "finalize_contest", key, None, payload)
     if mutation.cached is not None:
         return mutation.cached
@@ -73,7 +66,7 @@ async def draw(payload: Draw, staff: Staff, key: Key, db: DB):
         raise denied(409, "contest_finalized", "Итоги уже зафиксированы.")
     instant, data = await snapshot(db)
     candidates = [Candidate.model_validate(p) for p in data["participants"] if not p["blocked"]]
-    winners = allocate(candidates, payload.prizes)
+    winners = allocate(candidates)
     values = {
         "candidates": [c.model_dump() for c in candidates],
         "winners": [w.model_dump() for w in winners],
@@ -97,15 +90,14 @@ async def draw(payload: Draw, staff: Staff, key: Key, db: DB):
         params,
     )
     for award in winners:
-        if award.winner:
-            await record_user_action(
-                db,
-                user_id=award.winner.id,
-                actor_id=staff.id,
-                action="prize_awarded",
-                reason=award.prize,
-                new_values={"result_id": record_id, "place": award.place, "balance": award.winner.balance},
-            )
+        await record_user_action(
+            db,
+            user_id=award.winner.id,
+            actor_id=staff.id,
+            action="prize_awarded",
+            reason=f"{award.place}-е место",
+            new_values={"result_id": record_id, "place": award.place, "balance": award.winner.balance},
+        )
     result = Final(
         id=record_id,
         recorded_at=instant.astimezone(MSK),
@@ -139,6 +131,7 @@ async def read_final(staff: Staff, db: DB):
             row,
             recorded_at=row["recorded_at"].astimezone(MSK),
             published_at=row["published_at"].astimezone(MSK) if row["published_at"] else None,
+            winners=saved_placements(row["winners"]),
         )
     )
 
@@ -185,17 +178,14 @@ async def public_results(profile: Participant, db: DB):
     if row is None:
         raise denied(404, "finals_unavailable", "Итоги пока недоступны.")
     awards = []
-    for award in row["winners"]:
+    for award in saved_placements(row["winners"]):
         winner = award["winner"]
-        name = None
-        if winner:
-            name = public_name(winner["full_name"])
         awards.append(
             {
                 "place": award["place"],
-                "prize": award["prize"],
-                "name": name,
-                "own": bool(winner and winner["id"] == profile.id),
+                "name": public_name(winner["full_name"]),
+                "balance": winner["balance"],
+                "own": winner["id"] == profile.id,
             }
         )
     return {"published_at": row["created_at"].astimezone(MSK), "winners": awards}
@@ -216,7 +206,9 @@ async def export(staff: Staff, db: DB):
     )
     if row is None:
         raise denied(404, "finals_unavailable", "Итоги пока недоступны.")
-    data = export_workbook(row["export_snapshot"], row["winners"], row["recorded_at"].astimezone(MSK))
+    data = export_workbook(
+        row["export_snapshot"], saved_placements(row["winners"]), row["recorded_at"].astimezone(MSK)
+    )
     return Response(
         data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

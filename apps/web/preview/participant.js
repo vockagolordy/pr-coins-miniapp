@@ -1,22 +1,22 @@
 // Included only in the standalone design preview.
-(program) => {
+(program, rates) => {
   const profile = { id: 24, role: 'participant', full_name: 'Иванова Анна', registered_at: '2026-11-28T10:35:00+03:00' }
   const storageKey = 'prkit.participant-preview.v1'
   const questionsKey = storageKey + '.questions'
   const onDay = (date, time) => date + 'T' + time + ':00+03:00'
-  const visit = { id: 1, title: 'Посещение выступления', kind: 'visit', reward: 10 }
-  const question = { id: 2, title: 'Вопрос спикеру', kind: 'question', reward: 5 }
+  const visit = rates.visit
   const demoSpeaker = 'Татьяна Пушкина'
-  const schedule = program.map((entry, index) => ({
+  const schedule = program.map(({ rewards = [], ...entry }, index) => ({
     id: index + 1,
     speaker: null,
     description: '',
     date_only: false,
     ends_at: null,
-    activities: entry.speaker === demoSpeaker ? [visit, question] : [],
+    activities: rewards.map((kind, offset) => ({ id: index * 10 + offset + 1, kind, ...rates[kind] })),
     ...entry,
   }))
   const demoTalk = schedule.find((entry) => entry.speaker === demoSpeaker)
+  const demoVisit = demoTalk?.activities.find((activity) => activity.kind === 'visit')
   const windows = [
     ['2026-11-28', '10:00', '17:00', '17:00'],
     ['2026-11-29', '10:00', '14:00', '14:00'],
@@ -104,8 +104,8 @@
       if (path === '/program') return response(schedule)
       if (path === '/me/ranking') return response(ranking())
       if (path === '/me/finals') return problem('Итоги ещё не объявлены.')
-      if (path === '/qr/PRKIT26') return response({ code: 'PRKIT26', url: '?qr=PRKIT26', activity_id: visit.id,
-        title: demoTalk?.title ?? visit.title, reward: 10, status: 'open', starts_at: onDay('2026-11-28','12:45'), ends_at: onDay('2026-11-28','13:00') })
+      if (path === '/qr/PRKIT26') return response({ code: 'PRKIT26', url: '?qr=PRKIT26', activity_id: demoVisit?.id,
+        title: demoTalk?.title ?? visit.title, reward: visit.reward, status: 'open', starts_at: onDay('2026-11-28','12:45'), ends_at: onDay('2026-11-28','13:00') })
     }
     if (options.method === 'POST' && path === '/me/questions') {
       const { text } = JSON.parse(options.body)
@@ -131,7 +131,7 @@
     }
     if (options.method === 'POST' && path === '/qr/PRKIT26/claim') {
       const previous = rows.find((row) => row.previewCode === 'PRKIT26')
-      const transaction = previous ?? add({ source: 'qr', previewCode: 'PRKIT26', status: 'completed', amount: 10, activity_name_snapshot: demoTalk?.title ?? visit.title })
+      const transaction = previous ?? add({ source: 'qr', previewCode: 'PRKIT26', status: 'completed', amount: visit.reward, activity_name_snapshot: demoTalk?.title ?? visit.title })
       return response({ outcome: previous ? 'already_awarded' : 'awarded', transaction, balance: balance() })
     }
     if (options.method === 'POST' && path === '/me/posts') {

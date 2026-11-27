@@ -1,0 +1,5 @@
+{
+  "visit": { "title": "Посещение выступления", "reward": 10 },
+  "question": { "title": "Вопрос спикеру", "reward": 5 },
+  "npk": { "title": "Участие в НПК", "reward": 10 }
+}

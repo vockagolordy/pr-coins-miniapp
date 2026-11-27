@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from tests.integration.probe_auth import ORIGIN, TOKEN, Client
 from tests.integration.probe_awards import write
-from tests.integration.probe_finals import PRIZES, sheet_rows
+from tests.integration.probe_finals import sheet_rows
 from tests.integration.probe_posts import prepare
 from tests.integration.probe_server import serve
 
@@ -50,7 +50,7 @@ def verify():
         history = participant.call("/me/history")
         balance = participant.call("/me/balance")["balance"]
         assert balance == sum(row["amount"] for row in history if row["status"] == "completed") == 15
-        result = write(organizer, "/staff/finals", {"prizes": PRIZES})
+        result = write(organizer, "/staff/finals", {})
         assert result["winners"][0]["winner"]["id"] == uid
         participant.call("/me/finals", 404)
         with admin.browser.open(server + "/api/v1/staff/finals/export.xlsx") as response:
@@ -58,7 +58,7 @@ def verify():
             assert person[2] == balance
         write(admin, "/staff/finals/publish", {}, 200)
         assert participant.call("/me/finals")["winners"][0]["own"]
-    print("Four-role rehearsal passed: registration, shared QR, ledger, moderation, block, prize and XLSX.")
+    print("Four-role rehearsal passed: registration, shared QR, ledger, moderation, block, finals and XLSX.")
 
 
 if __name__ == "__main__":
