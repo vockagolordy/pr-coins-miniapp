@@ -1,0 +1,229 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1.6rem clamp(1rem, 2.1vw, 1.65rem);
+}
+.common,
+.thread,
+.empty {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.common {
+  padding: clamp(1.1rem, 2.2vw, 1.75rem);
+}
+.commonHead,
+.dialogHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 1rem;
+}
+.commonHead {
+  flex-wrap: wrap;
+}
+.commonHead .askLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: transparent;
+  color: var(--purple);
+  font-size: 0.94rem;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.askLink:hover {
+  text-decoration-thickness: 2px;
+}
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(29rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: color-mix(in srgb, var(--cream) 30%, white);
+  color: var(--ink);
+  font: inherit;
+}
+.dialog::backdrop {
+  background: rgb(27 27 27 / 40%);
+}
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialogBody {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.4rem;
+}
+.dialogHead .close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -0.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.dialogHead .close:hover {
+  background: var(--surface);
+  color: var(--purple);
+}
+.intro {
+  color: var(--muted);
+}
+.form {
+  display: grid;
+  gap: 0.85rem;
+  justify-items: start;
+  margin-top: 0.45rem;
+}
+.form label {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+  font-weight: 500;
+}
+.form textarea {
+  min-height: 6rem;
+  resize: vertical;
+  font-weight: 400;
+}
+.form textarea::placeholder {
+  color: var(--muted);
+}
+.receipt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--purple);
+  font-size: 0.94rem;
+}
+.receipt svg {
+  width: 1rem;
+  color: var(--purple);
+}
+.layout h2 {
+  font-size: clamp(0.84rem, 1.12vw, 1rem);
+}
+.faqItem {
+  padding-block: 1rem 0.65rem;
+}
+.faqItem:last-child {
+  padding-bottom: 0;
+}
+.faqItem + .faqItem {
+  border-top: 1px solid var(--line);
+}
+.faqItem p {
+  margin-top: 0.4rem;
+}
+.faqItem a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.94rem;
+  font-weight: 500;
+}
+.inbox {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+.inbox h2 {
+  margin-bottom: 0.15rem;
+  scroll-margin-top: 1rem;
+}
+.thread,
+.empty {
+  padding: 1rem 1.15rem;
+}
+.empty,
+.meta,
+.answer time {
+  color: var(--muted);
+}
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.84rem;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.62rem;
+  border-radius: 2rem;
+  color: var(--ink);
+  background: var(--cream);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.status[data-answered="true"] {
+  color: var(--purple);
+  background: var(--lilac);
+}
+.thread .question {
+  margin-top: 0.55rem;
+  font-weight: 500;
+}
+.question,
+.answer p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.answer {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.85rem;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--purple);
+}
+.answer strong {
+  color: var(--purple);
+  font-size: 0.9rem;
+  font-weight: 550;
+}
+.answer time {
+  font-size: 0.8rem;
+}
+@media (max-width: 52rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+@media (max-width: 36rem) {
+  .dialog {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: calc(100dvh - max(0.75rem, env(safe-area-inset-top)));
+    margin: 0;
+    border-radius: 1.2rem 1.2rem 0 0;
+  }
+  .dialogBody {
+    padding: 1rem max(1.25rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom))
+      max(1.25rem, env(safe-area-inset-left));
+  }
+  .form button[type="submit"] {
+    width: 100%;
+  }
+}

@@ -6,6 +6,16 @@ import styles from './QrDesk.module.css'
 
 type Choice = { id: number; title: string }
 type Mode = 'show' | 'assign' | 'start' | 'schedule'
+type StaffQrCode = QrCode & { program_title: string | null }
+
+function QrTitle({ qr }: { qr: StaffQrCode }) {
+  return (
+    <>
+      <h3>{qr.title ?? 'Запасной QR'}</h3>
+      {qr.program_title && qr.program_title !== qr.title && <p>{qr.program_title}</p>}
+    </>
+  )
+}
 
 function Assignment({ points, entries }: { points: Choice[]; entries: Choice[] }) {
   const [create, setCreate] = useState(!points.length)
@@ -85,7 +95,7 @@ export function QrDesk({
   csrf: string
   onExpired(): void
 }) {
-  const [codes, setCodes] = useState<QrCode[] | null>(null)
+  const [codes, setCodes] = useState<StaffQrCode[] | null>(null)
   const [points, setPoints] = useState<Choice[]>([])
   const [entries, setEntries] = useState<Choice[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -104,7 +114,7 @@ export function QrDesk({
     let timer: number
     async function load() {
       try {
-        const list: QrCode[] = await (await api('/staff/qr')).json()
+        const list: StaffQrCode[] = await (await api('/staff/qr')).json()
         if (active) {
           setCodes(list)
           setLoadError('')
@@ -155,7 +165,7 @@ export function QrDesk({
     setError('')
     setNotice('')
     try {
-      const updated = await qrAction<QrCode>(actor, csrf, url, data, method)
+      const updated = await qrAction<StaffQrCode>(actor, csrf, url, data, method)
       setCodes((prev) => [...(prev ?? []).filter((c) => c.code !== updated.code), updated])
       setMode('show')
       setSelected(updated.code)
@@ -220,7 +230,7 @@ export function QrDesk({
         <>
           <article>
             <small>{states[qr.status]}</small>
-            <h3>{qr.title ?? 'Запасной QR'}</h3>
+            <QrTitle qr={qr} />
             {qr.reward !== null && <strong>Награда · {qr.reward} коинов</strong>}
             <p>{windowTime(qr)}</p>
             {mode === 'show' && (
@@ -375,7 +385,7 @@ export function QrDesk({
             {codes.map((c) => (
               <article key={c.code}>
                 <small>{states[c.status]}</small>
-                <h3>{c.title ?? 'Запасной QR'}</h3>
+                <QrTitle qr={c} />
                 {c.activity_id === null && <small>{c.code}</small>}
                 <p>{windowTime(c)}</p>
                 <button type="button" onClick={() => void edit(c.code, 'show')}>

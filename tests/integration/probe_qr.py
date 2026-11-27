@@ -56,6 +56,10 @@ def verify():
         key = uuid4().hex
         free = write(admin, "/staff/qr", status=201, key=key)
         assert free == write(admin, "/staff/qr", status=201, key=key)
+        assert free["program_title"] is None
+        visit = next(c for c in org.call("/staff/qr") if c["code"] == "demo-visit")
+        assert visit["title"] == "Посещение" and visit["program_title"] == "Демо: PR-кампания"
+        assert "program_title" not in user.call("/qr/demo-visit")
         code = free["code"]
         manage, claim = "/staff/qr/" + code, "/qr/" + code + "/claim"
         assert not any(c["code"] == code for c in vol.call("/staff/qr"))
@@ -63,10 +67,12 @@ def verify():
         assert write(user, claim, status=409)["detail"]["code"] == "free_qr"
         user.call("/qr/unknown-probe", 404)
         point = {"title": "Секция НПК", "description": "Тест", "reward": 11, "kind": "npk"}
-        section = org.call("/staff/program")[0]["id"]
+        program_entry = org.call("/staff/program")[0]
+        section = program_entry["id"]
         point["program_item_id"] = section
         assigned = write(org, manage + "/assign", {"new_activity": point})
         assert assigned["url"] == free["url"] and assigned["reward"] == 11
+        assert assigned["program_title"] == program_entry["title"]
         write(admin, manage + "/assign", {"new_activity": point}, 409)
         write(admin, "/staff/qr/demo-spare/assign", {"activity_id": assigned["activity_id"]}, 409)
         assert code in [c["code"] for c in vol.call("/staff/qr")]
@@ -143,12 +149,17 @@ def verify():
         )
         assert write(attendee, claim, status=409)["detail"]["code"] == "section_credited"
         another = write(org, "/staff/qr", status=201)["code"]
-        write(org, "/staff/qr/" + another + "/assign", {"new_activity": dict(point, program_item_id=None)})
+        standalone = write(
+            org, "/staff/qr/" + another + "/assign", {"new_activity": dict(point, program_item_id=None)}
+        )
+        assert standalone["program_title"] is None
         write(org, "/staff/qr/" + another + "/start", {"seconds": 60})
         assert write(attendee, "/qr/" + another + "/claim")["outcome"] == "awarded"
         question = next(p for p in org.call("/staff/activities") if p["kind"] == "question")
         manage_question = "/staff/qr/demo-spare"
-        write(org, manage_question + "/assign", {"activity_id": question["id"]})
+        assigned_question = write(org, manage_question + "/assign", {"activity_id": question["id"]})
+        assert assigned_question["title"] == "Вопрос"
+        assert assigned_question["program_title"] == visit["program_title"]
         write(org, manage_question + "/start", {"seconds": 180})
         for source in ("qr", "manual"):
             speaker = Client(server)

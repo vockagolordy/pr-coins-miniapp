@@ -1,0 +1,54 @@
+.footer {
+  flex: none;
+  color: var(--muted, #605d63);
+  font: 0.875rem / 1.4 Coolvetica, "Coolvetica Rg", "PR Rubik", Arial, sans-serif;
+}
+.inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding: 0.25rem var(--gutter, 1.25rem);
+  padding-bottom: calc(0.25rem + var(--footer-nav-space, 0rem) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+.event,
+.resources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+.footer .inner a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  color: var(--purple);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.footer .inner a:hover {
+  text-decoration-thickness: 2px;
+}
+.footer .inner a:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+}
+@media (max-width: 40rem) {
+  .inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .event,
+  .resources {
+    justify-content: space-between;
+    column-gap: 0.5rem;
+  }
+}

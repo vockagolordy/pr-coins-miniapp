@@ -46,6 +46,8 @@
   --line: #dedbe0;
   --lilac: #f2e8f6;
   --gutter: clamp(1rem, 4vw, 3rem);
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--canvas);
@@ -249,6 +251,7 @@
   font-weight: 600;
 }
 .main {
+  flex: 1;
   padding-block: clamp(1.6rem, 4vw, 3.45rem) 3.5rem;
 }
 .main[data-narrow="true"] {
@@ -670,8 +673,7 @@
   color: var(--muted);
 }
 .entryPanel,
-.scanPanel,
-.helpList section {
+.scanPanel {
   display: grid;
   align-content: start;
   justify-items: start;
@@ -695,15 +697,9 @@
 .inputLabel input {
   font-weight: 400;
 }
-.helpList {
-  display: grid;
-  gap: 0.85rem;
-}
-.helpList h2,
 .scanPanel h2 {
   font-size: 1.02rem;
 }
-.helpList a,
 .sampleLink {
   display: inline-flex;
   align-items: center;
@@ -1117,8 +1113,11 @@
     padding: 0.36rem 0.15rem;
     font-size: 0.82rem;
   }
-  .main[data-tabs="true"] {
-    padding-bottom: calc(5.6rem + env(safe-area-inset-bottom));
+  .frame[data-tabs="true"] {
+    --footer-nav-space: 3.9rem;
+  }
+  .main {
+    padding-bottom: 2rem;
   }
   .main :is(input, button, summary, a) {
     scroll-margin-bottom: 5rem;

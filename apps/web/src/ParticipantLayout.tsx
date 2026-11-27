@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ParticipantIcon } from './ParticipantIcon'
+import { EventFooter } from './EventFooter'
 import type { Profile } from './session'
 import ui from './Participant.module.css'
 
@@ -47,7 +48,7 @@ export function ParticipantLayout({
     </>
   )
   return (
-    <div className={ui.frame}>
+    <div className={ui.frame} data-tabs={Boolean(active)}>
       <header className={ui.header}>
         <div className={ui.headerInner}>
           {active ? (
@@ -60,7 +61,7 @@ export function ParticipantLayout({
           {active && (
             <nav className={ui.nav} aria-label="Разделы участника">
               {(Object.keys(tabs) as Tab[]).map((key) => (
-                <a key={key} href={'#' + key} aria-current={active === key ? 'page' : undefined}>
+                <a key={key} href={'#' + key} aria-current={page !== 'help' && active === key ? 'page' : undefined}>
                   <ParticipantIcon name={key} />
                   <span>{tabs[key]}</span>
                 </a>
@@ -87,7 +88,7 @@ export function ParticipantLayout({
           )}
         </div>
       </header>
-      <main className={ui.main} data-narrow={Boolean(back) || !active} data-tabs={Boolean(active)}>
+      <main className={ui.main} data-narrow={(Boolean(back) && page !== 'help') || !active}>
         {back && (
           <a href={'#' + back} className={ui.back}>
             <ParticipantIcon name="back" />
@@ -110,34 +111,7 @@ export function ParticipantLayout({
         </div>
         {children}
       </main>
-    </div>
-  )
-}
-
-export function ParticipantHelp({ children }: { children: ReactNode }) {
-  return (
-    <div className={ui.helpList}>
-      {children}
-      <section>
-        <h2>Как получить коины на форуме?</h2>
-        <p>
-          После выступления подойдите к волонтёру, сканируйте QR-код и подтвердите получение. За одно и то же
-          действие коины начисляются один раз.
-        </p>
-        <a href="#scan">Открыть сканер</a>
-      </section>
-      <section>
-        <h2>Когда придут коины за публикацию?</h2>
-        <p>
-          Отправьте ссылку на клип или сторис ВКонтакте с отметкой форума. После проверки результат появится в
-          истории начислений.
-        </p>
-        <a href="#wallet/post">Отправить публикацию</a>
-      </section>
-      <section>
-        <h2>Что делать, если код не читается?</h2>
-        <p>Попросите волонтёра показать код ещё раз или дать ссылку. Её можно вставить в сканере.</p>
-      </section>
+      <EventFooter />
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { EventFooter } from './EventFooter'
 import styles from './App.module.css'
 
 import { menus, roles, sections, type Role } from './navigation'
@@ -147,6 +148,7 @@ function App() {
           </section>
         )}
       </main>
+      <EventFooter />
       {active && (
         <nav aria-label="Разделы">
           {menu.map((key) => (

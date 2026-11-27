@@ -71,6 +71,10 @@ class Code(BaseModel):
         return value.astimezone(MSK).isoformat() if value else None
 
 
+class StaffCode(Code):
+    program_title: str | None = None
+
+
 class Claim(BaseModel):
     outcome: Literal["awarded", "already_awarded", "cancelled"]
     transaction: HistoryEntry
@@ -94,12 +98,13 @@ def view(row, moment):
     params = [(k, v) for k, v in parse_qsl(base.query, keep_blank_values=True) if k != "qr"]
     params.append(("qr", row["code"]))
     url = urlunsplit((base.scheme, base.netloc, base.path, urlencode(params), ""))
-    return Code.model_validate({**row, "status": state(row, moment), "url": url})
+    return StaffCode.model_validate({**row, "status": state(row, moment), "url": url})
 
 
 SELECT_CODE = """
-    SELECT q.*, a.title, a.reward FROM qr_codes q
+    SELECT q.*, a.title, a.reward, p.title AS program_title FROM qr_codes q
     LEFT JOIN activities a ON a.id=q.activity_id
+    LEFT JOIN program_items p ON p.id=a.program_item_id
 """
 
 
@@ -130,7 +135,7 @@ async def audit(db, actor, row_id, action, old, new):
     )
 
 
-@router.get("/staff/qr", response_model=list[Code])
+@router.get("/staff/qr", response_model=list[StaffCode])
 async def codes(staff: Display, db: DB):
     condition = " WHERE q.activity_id IS NOT NULL" if staff.role == "volunteer" else ""
     rows = (await db.execute(text(SELECT_CODE + condition + " ORDER BY q.id"))).mappings()
@@ -148,7 +153,7 @@ async def image(code: str, staff: Display, db: DB):
     return Response(output.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
-@router.post("/staff/qr", response_model=Code, status_code=201)
+@router.post("/staff/qr", response_model=StaffCode, status_code=201)
 async def generate(staff: Staff, key: Key, db: DB):
     mutation = await begin_mutation(db, staff.id, "qr_created", key, None, Fields())
     if mutation.cached is not None:
@@ -162,7 +167,7 @@ async def generate(staff: Staff, key: Key, db: DB):
     return result
 
 
-@router.post("/staff/qr/{code}/assign", response_model=Code)
+@router.post("/staff/qr/{code}/assign", response_model=StaffCode)
 async def assign(code: str, payload: Assignment, staff: Staff, key: Key, db: DB):
     mutation = await begin_mutation(db, staff.id, "qr_assigned", key, code, payload)
     if mutation.cached is not None:
@@ -253,27 +258,27 @@ async def window(db, staff, key, code, action, payload):
     return result
 
 
-@router.post("/staff/qr/{code}/schedule", response_model=Code)
+@router.post("/staff/qr/{code}/schedule", response_model=StaffCode)
 async def schedule(code: str, payload: Schedule, staff: Staff, key: Key, db: DB):
     return await window(db, staff, key, code, "qr_scheduled", payload)
 
 
-@router.patch("/staff/qr/{code}/schedule", response_model=Code)
+@router.patch("/staff/qr/{code}/schedule", response_model=StaffCode)
 async def reschedule(code: str, payload: Schedule, staff: Staff, key: Key, db: DB):
     return await window(db, staff, key, code, "qr_rescheduled", payload)
 
 
-@router.post("/staff/qr/{code}/schedule/cancel", response_model=Code)
+@router.post("/staff/qr/{code}/schedule/cancel", response_model=StaffCode)
 async def unschedule(code: str, staff: Staff, key: Key, db: DB):
     return await window(db, staff, key, code, "qr_schedule_cancelled", Fields())
 
 
-@router.post("/staff/qr/{code}/start", response_model=Code)
+@router.post("/staff/qr/{code}/start", response_model=StaffCode)
 async def start(code: str, payload: Duration, staff: Staff, key: Key, db: DB):
     return await window(db, staff, key, code, "qr_started", payload)
 
 
-@router.post("/staff/qr/{code}/stop", response_model=Code)
+@router.post("/staff/qr/{code}/stop", response_model=StaffCode)
 async def stop(code: str, staff: Staff, key: Key, db: DB):
     return await window(db, staff, key, code, "qr_stopped", Fields())
 

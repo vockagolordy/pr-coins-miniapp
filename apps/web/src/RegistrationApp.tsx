@@ -1,4 +1,5 @@
-import { ParticipantHelp, ParticipantLayout } from './ParticipantLayout'
+import { ParticipantLayout } from './ParticipantLayout'
+import { EventFooter } from './EventFooter'
 import ui from './Participant.module.css'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { menus, roles, sections } from './navigation'
@@ -288,9 +289,7 @@ export function RegistrationApp() {
         ) : active === 'finals' ? (
           <ParticipantFinals onExpired={reauthenticate} />
         ) : active === 'help' ? (
-          <ParticipantHelp>
-            <Questions access={questionAccess} />
-          </ParticipantHelp>
+          <Questions access={questionAccess} />
         ) : (
           <Wallet
             csrf={current.csrf}
@@ -355,6 +354,7 @@ export function RegistrationApp() {
           </>
         )}
       </main>
+      <EventFooter />
       {active && (
         <nav aria-label="Разделы">
           {menu.map((key) => (
