@@ -5,7 +5,7 @@ import json
 import re
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl
 
 from cryptography.exceptions import InvalidSignature
@@ -19,8 +19,13 @@ TELEGRAM_KEY = Ed25519PublicKey.from_public_bytes(
 @dataclass(frozen=True)
 class Launch:
     user_id: int
+    username: str | None
+    auth_date: datetime
     fingerprint: bytes
-    expires_at: datetime
+
+    @property
+    def expires_at(self) -> datetime:
+        return self.auth_date + timedelta(seconds=301)
 
 
 def validate_launch(init_data: str, *, bot_id: str, local_key: str | None = None) -> Launch:
@@ -56,7 +61,13 @@ def validate_launch(init_data: str, *, bot_id: str, local_key: str | None = None
     uid = user.get("id") if isinstance(user, dict) else None
     if type(uid) is not int or not 0 < uid < 2**63:
         raise ValueError("Invalid Telegram user")
+    username = user.get("username")
+    if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,32}", username):
+        username = None
     # The unsigned hash, parameter ordering and encoding must not change the replay identity.
     return Launch(
-        uid, hashlib.sha256(check_string.encode()).digest(), datetime.fromtimestamp(auth_date + 301, UTC)
+        user_id=uid,
+        username=username,
+        auth_date=datetime.fromtimestamp(auth_date, UTC),
+        fingerprint=hashlib.sha256(check_string.encode()).digest(),
     )

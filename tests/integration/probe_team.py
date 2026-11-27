@@ -99,10 +99,10 @@ def verify():
         serve("local-test", "0") as server,
     ):
 
-        def applicant(role):
+        def applicant(role, username=None):
             c = Client(server)
             tg = 2**40 + secrets.randbelow(2**35)
-            uid = c.login(tg)["id"]
+            uid = c.login(tg, username=username)["id"]
             payload = {"full_name": "Тест команды", "requested_role": role}
             ticket = c.call("/me/team-request", data=payload)
             assert c.call("/me/team-request", data=payload) == ticket
@@ -125,24 +125,29 @@ def verify():
         assert owner_appoint(code) == admin_id
         admin.call("/me", 401)
         assert admin.login(aid)["role"] == "admin"
-        org, oid, org_id, code = applicant("organizer")
-        assert code in {r["code"] for r in admin.call("/staff/team?view=pending")["items"]}
+        org, oid, org_id, code = applicant("organizer", "Team_Organizer")
+        (request,) = admin.call("/staff/team?view=pending")["items"]
+        assert request["code"] == code and request["telegram_username"] == "Team_Organizer"
         decision(admin, code, "organizer")
         decision(admin, code, "organizer", 409)
         assert org.login(oid)["role"] == "organizer"
         second = Client(server)
         second.login(oid)
 
-        vol, vid, vol_id, code = applicant("volunteer")
+        vol, vid, vol_id, code = applicant("volunteer", "Team_Volunteer")
+        for manager in (admin, org):
+            (request,) = manager.call("/staff/team?view=pending")["items"]
+            assert request["code"] == code and request["telegram_username"] == "Team_Volunteer"
         decision(org, code, "organizer", 403)
         decision(org, code, "volunteer")
-        assert vol.login(vid)["role"] == "volunteer"
+        assert vol.login(vid, username="Team_Volunteer")["role"] == "volunteer"
         for member in (admin, org, vol):
             directory = member.call("/staff/team?view=members")
             assert {row["id"]: row["role"] for row in directory["items"]} == {
                 org_id: "organizer",
                 vol_id: "volunteer",
             }
+            assert all("telegram_username" not in row for row in directory["items"])
         vol.call("/staff/qr")
 
         path = f"/staff/team/members/{org_id}/access"
@@ -151,6 +156,8 @@ def verify():
         key = {"Idempotency-Key": "disable-organizer"}
         org.call(path, 403, off, **key)
         candidate, candidate_tg, candidate_id, another = applicant("organizer")
+        (request,) = admin.call("/staff/team?view=pending")["items"]
+        assert request["code"] == another and request["telegram_username"] is None
         assert another not in {r["code"] for r in org.call("/staff/team?view=pending")["items"]}
         decision(org, another, "reject", 403)
         vol.call("/staff/team?view=pending", 403)

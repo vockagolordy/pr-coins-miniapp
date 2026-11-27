@@ -12,6 +12,7 @@ export type ContestParticipant = {
   id: number
   full_name: string | null
   telegram_id: number
+  telegram_username: string | null
   balance: number
   blocked: boolean
   registered: boolean
@@ -325,8 +326,8 @@ export function ParticipantSearch({
     <>
       <form className={styles.editor} onSubmit={find}>
         <label>
-          ФИО, ID участника или Telegram ID
-          <input required name="participant" maxLength={200} type="search" />
+          ФИО, ID участника, Telegram ID или @ник
+          <input required name="participant" maxLength={200} type="search" autoCapitalize="none" />
         </label>
         <button className={styles.primary} type="submit">
           Найти участника
@@ -346,6 +347,7 @@ export function ParticipantSearch({
                 <h3>{row.full_name ?? 'Регистрация не завершена'}</h3>
                 <p>
                   №{row.id} · Telegram ID {row.telegram_id}
+                  {row.telegram_username && ` · @${row.telegram_username}`}
                 </p>
                 <p>
                   {row.registered ? `${row.balance} коинов` : 'Роль участника назначена'}

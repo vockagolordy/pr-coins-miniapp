@@ -23,10 +23,13 @@ ORIGIN = "http://127.0.0.1:5173"
 TOKEN = secrets.token_hex(32)
 
 
-def launch_data(uid, age=0):
+def launch_data(uid, age=0, *, username=None):
+    user = {"id": uid, "first_name": "Demo"}
+    if username is not None:
+        user["username"] = username
     fields = {
         "query_id": secrets.token_hex(16),
-        "user": json.dumps({"id": uid, "first_name": "Demo"}),
+        "user": json.dumps(user),
         "signature": "test",
         "auth_date": str(int(time.time()) - age),
     }
@@ -67,8 +70,8 @@ class Client:
                 self.csrf = csrf
             return body
 
-    def login(self, uid):
-        return self.call("/auth/telegram", data={"initData": launch_data(uid)})
+    def login(self, uid, *, username=None):
+        return self.call("/auth/telegram", data={"initData": launch_data(uid, username=username)})
 
 
 async def check_storage(profile_id, raw_cookie):
@@ -144,6 +147,10 @@ def verify():
         a.call("/me/registration", 409, {"full_name": "Другое имя"})
         staff_url = f"/staff/participants/{profile['id']}"
         a.call(staff_url, 403)
+        a.login(uid, username="PRKit_User")
+        a.call("/auth/telegram", data={"initData": launch_data(uid, age=60, username="Old_Tag")})
+        search = "/staff/participants?" + urlencode({"q": "@prkit_USER"})
+        a.call(search, 403)
         for offset, role in enumerate(("admin", "organizer", "volunteer"), 1):
             staff = Client(server)
             assert staff.login(990000 + offset)["role"] == role
@@ -151,6 +158,16 @@ def verify():
             result = staff.call(staff_url, 403 if role == "volunteer" else 200)
             if role != "volunteer":
                 assert result == registered[0]
+                (match,) = staff.call(search)
+                assert match["id"] == profile["id"] and match["telegram_username"] == "PRKit_User"
+                assert staff.call("/staff/participants?q=prkit_user") == [match]
+                assert staff.call("/staff/participants?q=%40Old_Tag") == []
+            else:
+                staff.call(search, 403)
+        a.login(uid)
+        organizer = Client(server)
+        organizer.login(990002)
+        assert organizer.call(search) == []
         cookie = next(iter(b.jar)).value
         b.call("/auth/logout", data={})
         b.call("/me", 401, Cookie=f"prcoins_session={cookie}")

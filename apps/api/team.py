@@ -133,9 +133,11 @@ async def directory(
         if staff.role == "volunteer":
             raise denied(403, "role_forbidden", "Для вашей роли действие недоступно.")
         roles = reviewable_roles(staff)
-        query = """SELECT user_id AS id,full_name,requested_role AS role,code,false AS disabled
-                   FROM team_requests WHERE status='pending' AND user_id>:after
-                   AND requested_role=ANY(CAST(:roles AS text[])) ORDER BY user_id LIMIT 51"""
+        query = """SELECT r.user_id AS id,r.full_name,r.requested_role AS role,r.code,false AS disabled,
+                          u.telegram_username
+                   FROM team_requests r JOIN users u ON u.id=r.user_id
+                   WHERE r.status='pending' AND r.user_id>:after
+                   AND r.requested_role=ANY(CAST(:roles AS text[])) ORDER BY r.user_id LIMIT 51"""
     else:
         roles = TEAM_ROLES
         query = """SELECT id,full_name,role,NULL::text AS code,access_disabled AS disabled

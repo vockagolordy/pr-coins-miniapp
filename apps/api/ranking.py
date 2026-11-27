@@ -56,6 +56,7 @@ class SearchEntry(BaseModel):
     id: int
     full_name: str | None
     telegram_id: int
+    telegram_username: str | None
     balance: int
     blocked: bool
     registered: bool
@@ -146,12 +147,12 @@ async def search(
 ):
     query = q.strip()
     if not query or "\x00" in query:
-        raise denied(422, "invalid_search", "Введите ФИО или ID участника.")
+        raise denied(422, "invalid_search", "Введите ФИО, ID или @ник в Telegram.")
     return (
         (
             await db.execute(
                 text("""
-        SELECT u.id,u.full_name,u.telegram_id,u.blocked,u.registered_at IS NOT NULL AS registered,
+        SELECT u.id,u.full_name,u.telegram_id,u.telegram_username,u.blocked,u.registered_at IS NOT NULL AS registered,
                coalesce(sum(t.amount),0) AS balance
         FROM users u LEFT JOIN point_transactions t ON t.user_id=u.id AND t.status='completed'
         WHERE u.role='participant' AND u.id>:after
@@ -159,12 +160,13 @@ async def search(
             (u.registered_at IS NOT NULL AND
              strpos(lower(u.full_name COLLATE "pg_c_utf8"),lower(CAST(:q AS text) COLLATE "pg_c_utf8"))>0)
             OR ((u.registered_at IS NOT NULL OR :include_unregistered) AND
-                (u.id::text=:q OR u.telegram_id::text=:q))
+                (u.id::text=:q OR u.telegram_id::text=:q OR lower(u.telegram_username COLLATE "C")=:username))
           )
         GROUP BY u.id ORDER BY u.id LIMIT :limit
     """),
                 {
-                    "q": query,
+                    "q": None if query.startswith("@") else query,
+                    "username": query.removeprefix("@").lower(),
                     "after": after_id or 0,
                     "limit": limit,
                     "include_unregistered": include_unregistered and staff.role == "admin",

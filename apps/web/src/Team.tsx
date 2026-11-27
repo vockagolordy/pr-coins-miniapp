@@ -16,6 +16,7 @@ interface Member {
   role: TeamRole
   code: string | null
   disabled: boolean
+  telegram_username?: string | null
 }
 function message(e: unknown) {
   return e instanceof ApiError ? e.message : 'Не удалось подтвердить операцию. Обновите данные.'
@@ -249,6 +250,7 @@ export function TeamDesk({
           </p>
           {member.code && canReview && (
             <form onSubmit={(e) => save(e, member)} className={ui.panel}>
+              {member.telegram_username && <p>@{member.telegram_username}</p>}
               <p>
                 Номер заявки <b className={ui.code}>{member.code}</b>
               </p>

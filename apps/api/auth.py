@@ -160,7 +160,7 @@ async def login(payload: Login, request: Request, response: Response, db: DB):
     profile = (
         (
             await db.execute(
-                text(f"SELECT {FIELDS}, access_disabled FROM users WHERE telegram_id=:uid FOR SHARE"),
+                text(f"SELECT {FIELDS}, access_disabled FROM users WHERE telegram_id=:uid FOR NO KEY UPDATE"),
                 {"uid": launch.user_id},
             )
         )
@@ -198,6 +198,13 @@ async def login(payload: Login, request: Request, response: Response, db: DB):
         response.headers["X-CSRF-Token"] = csrf_token(cookie)
         response.headers["Cache-Control"] = "no-store"
         return profile
+    await db.execute(
+        text("""
+        UPDATE users SET telegram_username=:username, telegram_username_seen_at=:auth_date
+        WHERE id=:uid AND (telegram_username_seen_at IS NULL OR telegram_username_seen_at<=:auth_date)
+        """),
+        {"uid": profile["id"], "username": launch.username, "auth_date": launch.auth_date},
+    )
     await db.execute(text("DELETE FROM telegram_launches WHERE expires_at<=clock_timestamp()"))
     await db.execute(
         text("""
